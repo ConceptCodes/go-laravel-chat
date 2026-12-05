@@ -139,3 +139,29 @@
         @apply font-sans;
     }
 }
+
+.signal-theme {
+    --background: #f7f8fc;
+    --foreground: #20243a;
+    --card: #fff;
+    --card-foreground: var(--foreground);
+    --popover: #fff;
+    --popover-foreground: var(--foreground);
+    --primary: #4053a5;
+    --primary-foreground: #fff;
+    --secondary: #e9edfb;
+    --secondary-foreground: #283b89;
+    --muted: #edf0f8;
+    --muted-foreground: #545c75;
+    --accent: #e4eafb;
+    --accent-foreground: #293d90;
+    --border: #dbe0ed;
+    --input: var(--border);
+    --ring: #6475c6;
+    --sidebar: #edf0f9;
+    --sidebar-foreground: var(--foreground);
+    --sidebar-accent: #dce4fa;
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+}

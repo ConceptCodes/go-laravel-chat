@@ -1,122 +1,440 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { AlignLeft, ChevronDown, Compass, LogOut, MessageSquare, PencilLine } from 'lucide-react';
+import { Head, useForm } from '@inertiajs/react';
+import {
+    ArrowRight,
+    ArrowUp,
+    BookOpen,
+    ChevronDown,
+    Compass,
+    LogOut,
+    MessageSquare,
+    Orbit,
+    PencilLine,
+    Plus,
+    Settings,
+    Square,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
+import { Brand } from '@/components/chat/Brand';
+import { demoReply, examples, ideas, models, type Conversation, type Model, type Turn } from '@/components/chat/demo';
+import { Transcript } from '@/components/chat/Transcript';
 import { Button } from '@/components/ui/button';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarGroupLabel,
+    SidebarHeader,
+    SidebarInset,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarProvider,
+    SidebarTrigger,
+    useSidebar,
+} from '@/components/ui/sidebar';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 interface Props {
     email: string;
 }
 
-const promptIdeas = [
-    { icon: PencilLine, title: 'Draft', example: 'Write a clear follow-up after a project meeting.' },
-    { icon: Compass, title: 'Explore', example: 'Walk me through a topic I’m curious about.' },
-    { icon: AlignLeft, title: 'Summarize', example: 'Turn my rough notes into a short action plan.' },
-];
+const ideaIcons = [PencilLine, Compass, BookOpen];
 
-export default function Chat({ email }: Props) {
+export default function Chat(props: Props) {
+    return (
+        <div className="signal-theme">
+            <TooltipProvider>
+                <SidebarProvider>
+                    <Workspace {...props} />
+                </SidebarProvider>
+            </TooltipProvider>
+        </div>
+    );
+}
+
+function Workspace({ email }: Props) {
+    const { setOpenMobile } = useSidebar();
+    const [conversations, setConversations] = useState(examples);
+    const [activeId, setActiveId] = useState<string>();
+    const [draft, setDraft] = useState('');
+    const [commandsOpen, setCommandsOpen] = useState(false);
+    const [model, setModel] = useState<Model>('Balanced');
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [enterToSend, setEnterToSend] = useState(true);
+    const [pendingIds, setPendingIds] = useState<string[]>([]);
+    const timers = useRef(new Map<string, number>());
+    const composer = useRef<HTMLTextAreaElement>(null);
+    const nextMockId = useRef(0);
     const logout = useForm({});
 
+    const active = conversations.find((conversation) => conversation.id === activeId);
+    const pending = activeId !== undefined && pendingIds.includes(activeId);
+
+    useEffect(() => {
+        const responseTimers = timers.current;
+        return () => responseTimers.forEach((timer) => window.clearTimeout(timer));
+    }, []);
+
+    useEffect(() => {
+        function handleShortcut(event: KeyboardEvent) {
+            if (
+                event.key.toLowerCase() !== 'k' ||
+                !(event.metaKey || event.ctrlKey) ||
+                event.altKey ||
+                event.shiftKey ||
+                event.isComposing
+            )
+                return;
+            event.preventDefault();
+            if (!event.repeat) setCommandsOpen((open) => !open);
+        }
+
+        window.addEventListener('keydown', handleShortcut);
+        return () => window.removeEventListener('keydown', handleShortcut);
+    }, []);
+
+    function openConversation(conversation?: Conversation) {
+        setActiveId(conversation?.id);
+        setDraft('');
+        setOpenMobile(false);
+    }
+
+    function finishReply(id: string) {
+        timers.current.delete(id);
+        setPendingIds((ids) => ids.filter((pendingId) => pendingId !== id));
+    }
+
+    function send() {
+        const text = draft.trim();
+        if (!text || (activeId && timers.current.has(activeId))) return;
+
+        const id = activeId ?? `chat-${++nextMockId.current}`;
+        const turn: Turn = { id: `turn-${++nextMockId.current}`, role: 'user', text };
+        const reply: Turn = {
+            id: `turn-${++nextMockId.current}`,
+            role: 'assistant',
+            text: demoReply(text, model),
+            model,
+        };
+        const title = text.replace(/\s+/g, ' ').slice(0, 52);
+        setConversations((items) => {
+            const existing = items.find((item) => item.id === id);
+            const conversation = existing
+                ? { ...existing, turns: [...existing.turns, turn] }
+                : { id, title, turns: [turn] };
+            return [conversation, ...items.filter((item) => item.id !== id)];
+        });
+        setActiveId(id);
+        setDraft('');
+        setPendingIds((ids) => [...ids, id]);
+
+        timers.current.set(
+            id,
+            window.setTimeout(() => {
+                setConversations((items) =>
+                    items.map((item) => (item.id === id ? { ...item, turns: [...item.turns, reply] } : item)),
+                );
+                finishReply(id);
+            }, 750),
+        );
+    }
+
+    function stop() {
+        if (!activeId) return;
+        window.clearTimeout(timers.current.get(activeId));
+        finishReply(activeId);
+    }
+
     return (
-        <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-background text-foreground lg:grid-cols-[16rem_minmax(0,1fr)]">
-            <Head title="Chat workspace" />
-
-            <header className="col-span-full flex min-h-16 items-center justify-between gap-4 border-b px-5 sm:px-8">
-                <Link
-                    href="/"
-                    className="flex items-center gap-2.5 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-                >
-                    <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-                        <MessageSquare aria-hidden="true" className="size-4" />
-                    </span>
-                    AI Chat
-                </Link>
-
-                <DropdownMenu>
-                    <DropdownMenuTrigger
-                        aria-label="Account menu"
-                        disabled={logout.processing}
-                        render={<Button variant="outline" className="h-10 gap-2" />}
-                    >
-                        <span
-                            aria-hidden="true"
-                            className="grid size-6 place-items-center rounded-full bg-primary text-xs text-primary-foreground"
-                        >
-                            {email.charAt(0).toUpperCase()}
-                        </span>
-                        <span className="hidden sm:inline">{logout.processing ? 'Signing out…' : 'Account'}</span>
-                        <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]">
-                        <DropdownMenuGroup>
-                            <DropdownMenuLabel className="px-2 py-2 break-all">{email}</DropdownMenuLabel>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                disabled={logout.processing}
-                                onClick={() => logout.post('/logout')}
-                                className="min-h-9 px-2"
-                            >
-                                <LogOut aria-hidden="true" />
-                                Sign out
-                            </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-                {logout.processing && (
-                    <span role="status" className="sr-only">
-                        Signing out…
-                    </span>
-                )}
-            </header>
-
-            <aside
-                aria-labelledby="history-title"
-                className="order-last border-t bg-muted/40 px-5 py-6 sm:px-8 lg:order-0 lg:border-t-0 lg:border-r lg:px-6"
-            >
-                <h2 id="history-title" className="text-sm font-semibold">
-                    Conversations
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground">No conversations yet.</p>
-            </aside>
-
-            <main className="grid min-w-0 place-items-center px-5 py-12 sm:px-8 sm:py-16">
-                <div className="w-full max-w-3xl">
-                    <section aria-labelledby="workspace-title" className="border-b pb-8 sm:pb-10">
-                        <h1
-                            id="workspace-title"
-                            className="max-w-xl font-serif text-5xl leading-[0.95] tracking-tight text-balance sm:text-7xl"
-                        >
-                            What’s on your mind?
-                        </h1>
-                        <p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground sm:text-base">
-                            Your workspace is ready. Sending messages will be available once chat is connected.
-                        </p>
-                    </section>
-
-                    <section aria-labelledby="ideas-title" className="pt-7">
-                        <h2 id="ideas-title" className="text-sm font-semibold">
-                            Ideas for your first chat
-                        </h2>
-                        <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-                            {promptIdeas.map(({ icon: Icon, title, example }) => (
-                                <li key={title} className="rounded-xl border bg-card p-4 text-card-foreground">
-                                    <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-                                    <h3 className="mt-3 text-sm font-medium">{title}</h3>
-                                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{example}</p>
-                                </li>
+        <>
+            <Head title={active ? `${active.title} | Signal` : 'Signal | Chat'} />
+            <Sidebar className="signal-theme" collapsible="offcanvas">
+                <SidebarHeader className="gap-5 p-4">
+                    <Brand />
+                    <Button className="h-10 w-full justify-start" onClick={() => openConversation()}>
+                        <Plus data-icon="inline-start" /> New conversation
+                    </Button>
+                </SidebarHeader>
+                <SidebarContent>
+                    <SidebarGroup className="px-4">
+                        <SidebarGroupLabel>Conversations</SidebarGroupLabel>
+                        <SidebarMenu>
+                            {conversations.map((conversation) => (
+                                <SidebarMenuItem key={conversation.id}>
+                                    <SidebarMenuButton
+                                        isActive={conversation.id === activeId}
+                                        aria-current={conversation.id === activeId ? 'true' : undefined}
+                                        className="h-10"
+                                        onClick={() => openConversation(conversation)}
+                                    >
+                                        <MessageSquare aria-hidden="true" />
+                                        <span>{conversation.title}</span>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
                             ))}
-                        </ul>
+                        </SidebarMenu>
+                    </SidebarGroup>
+                </SidebarContent>
+                <SidebarFooter className="border-t p-4">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            render={<Button variant="ghost" className="h-11 w-full justify-between" />}
+                            aria-label="Account menu"
+                        >
+                            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+                                {email.charAt(0).toUpperCase()}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-left">{email}</span>
+                            <ChevronDown />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" side="top" className="signal-theme w-56">
+                            <DropdownMenuGroup>
+                                <DropdownMenuLabel>Account</DropdownMenuLabel>
+                                <DropdownMenuItem
+                                    onClick={() => {
+                                        setOpenMobile(false);
+                                        setSettingsOpen(true);
+                                    }}
+                                >
+                                    <Settings /> Settings
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem disabled={logout.processing} onClick={() => logout.post('/logout')}>
+                                    <LogOut /> {logout.processing ? 'Signing out…' : 'Sign out'}
+                                </DropdownMenuItem>
+                            </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </SidebarFooter>
+            </Sidebar>
+            <SidebarInset className="h-dvh min-w-0 bg-background">
+                <header className="flex min-h-15 shrink-0 items-center gap-3 border-b px-4 sm:px-7">
+                    <SidebarTrigger className="size-9" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                        {active?.title ?? 'New conversation'}
+                    </span>
+                    <span className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground">
+                        Demo mode
+                    </span>
+                </header>
+
+                {active ? (
+                    <>
+                        <h1 className="sr-only">{active.title}</h1>
+                        <Transcript key={active.id} turns={active.turns} pending={pending} />
+                    </>
+                ) : (
+                    <section className="flex min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
+                        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-8 sm:my-auto sm:py-12">
+                            <span className="grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
+                                <Orbit aria-hidden="true" className="size-6" />
+                            </span>
+                            <div>
+                                <h1 className="font-serif text-[clamp(2.75rem,6vw,5rem)] leading-[0.98] tracking-tight">
+                                    Follow a thought.
+                                </h1>
+                                <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground sm:text-base">
+                                    Start with a question, an idea, or something you need to untangle.
+                                </p>
+                            </div>
+                            <ul className="grid gap-2 sm:grid-cols-3">
+                                {ideas.map((idea, index) => {
+                                    const Icon = ideaIcons[index];
+                                    return (
+                                        <li key={idea.title} className="min-w-0">
+                                            <Button
+                                                variant="outline"
+                                                className="h-auto w-full justify-start gap-3 p-3 text-left whitespace-normal sm:flex-col sm:items-start sm:p-4"
+                                                onClick={() => {
+                                                    setDraft(idea.prompt);
+                                                    composer.current?.focus();
+                                                }}
+                                            >
+                                                <Icon data-icon="inline-start" />
+                                                <span className="flex-1">
+                                                    <span className="block">{idea.title}</span>
+                                                    <span className="block text-xs leading-5 text-muted-foreground">
+                                                        {idea.detail}
+                                                    </span>
+                                                </span>
+                                                <ArrowRight className="sm:hidden" />
+                                            </Button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
                     </section>
+                )}
+
+                <div className="shrink-0 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
+                    <form
+                        className="mx-auto max-w-2xl"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            send();
+                        }}
+                    >
+                        <InputGroup className="rounded-2xl bg-card shadow-sm">
+                            <InputGroupTextarea
+                                ref={composer}
+                                aria-label="Message Signal"
+                                placeholder={active ? 'Write a follow-up…' : 'Message Signal…'}
+                                value={draft}
+                                maxLength={4000}
+                                className="max-h-32 min-h-14 overflow-y-auto px-4 pt-3 text-base"
+                                onChange={(event) => setDraft(event.target.value)}
+                                onKeyDown={(event) => {
+                                    if (
+                                        event.key !== 'Enter' ||
+                                        event.nativeEvent.isComposing ||
+                                        event.shiftKey ||
+                                        event.altKey
+                                    )
+                                        return;
+                                    if (!enterToSend && !event.metaKey && !event.ctrlKey) return;
+                                    event.preventDefault();
+                                    event.currentTarget.form?.requestSubmit();
+                                }}
+                            />
+                            <InputGroupAddon align="block-end" className="justify-between px-3 pb-3">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger
+                                        render={<Button variant="ghost" className="h-9" />}
+                                        aria-label={`Model: ${model}`}
+                                    >
+                                        {model} <ChevronDown data-icon="inline-end" />
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="start" className="signal-theme">
+                                        <DropdownMenuGroup>
+                                            <DropdownMenuLabel>Demo model</DropdownMenuLabel>
+                                        </DropdownMenuGroup>
+                                        <DropdownMenuRadioGroup
+                                            value={model}
+                                            onValueChange={(value) => {
+                                                const selection = models.find((option) => option === value);
+                                                if (selection) setModel(selection);
+                                            }}
+                                        >
+                                            {models.map((option) => (
+                                                <DropdownMenuRadioItem key={option} value={option}>
+                                                    {option}
+                                                </DropdownMenuRadioItem>
+                                            ))}
+                                        </DropdownMenuRadioGroup>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                {pending ? (
+                                    <InputGroupButton
+                                        type="button"
+                                        variant="outline"
+                                        size="icon-sm"
+                                        className="size-10"
+                                        aria-label="Stop demo reply"
+                                        onClick={stop}
+                                    >
+                                        <Square />
+                                    </InputGroupButton>
+                                ) : (
+                                    <InputGroupButton
+                                        type="submit"
+                                        variant="default"
+                                        size="icon-sm"
+                                        className="size-10"
+                                        aria-label="Send message"
+                                        disabled={!draft.trim()}
+                                    >
+                                        <ArrowUp />
+                                    </InputGroupButton>
+                                )}
+                            </InputGroupAddon>
+                        </InputGroup>
+                        <p className="mt-2 text-center text-xs text-muted-foreground">
+                            Replies are simulated. Chats reset when you reload.
+                        </p>
+                    </form>
                 </div>
-            </main>
-        </div>
+            </SidebarInset>
+            <Dialog open={commandsOpen} onOpenChange={setCommandsOpen}>
+                <DialogContent className="signal-theme gap-0 p-0" showCloseButton={false}>
+                    <DialogHeader className="sr-only">
+                        <DialogTitle>Command palette</DialogTitle>
+                        <DialogDescription>Start a new conversation or open one from your history.</DialogDescription>
+                    </DialogHeader>
+                    <Command loop label="Workspace commands">
+                        <CommandInput
+                            aria-label="Search commands and conversations"
+                            placeholder="Search commands and conversations…"
+                        />
+                        <CommandList>
+                            <CommandEmpty>No matching commands or conversations.</CommandEmpty>
+                            <CommandGroup heading="Actions">
+                                <CommandItem
+                                    onSelect={() => {
+                                        openConversation();
+                                        setCommandsOpen(false);
+                                    }}
+                                >
+                                    <Plus /> New conversation
+                                </CommandItem>
+                            </CommandGroup>
+                            <CommandGroup heading="Conversations">
+                                {conversations.map((conversation) => (
+                                    <CommandItem
+                                        key={conversation.id}
+                                        value={conversation.id}
+                                        keywords={[conversation.title]}
+                                        onSelect={() => {
+                                            openConversation(conversation);
+                                            setCommandsOpen(false);
+                                        }}
+                                    >
+                                        <MessageSquare /> <span className="truncate">{conversation.title}</span>
+                                    </CommandItem>
+                                ))}
+                            </CommandGroup>
+                        </CommandList>
+                    </Command>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+                <DialogContent className="signal-theme">
+                    <DialogHeader>
+                        <DialogTitle>Settings</DialogTitle>
+                        <DialogDescription>Adjust how you compose messages for this session.</DialogDescription>
+                    </DialogHeader>
+                    <label className="flex items-start gap-3 rounded-lg border p-4">
+                        <input
+                            type="checkbox"
+                            checked={enterToSend}
+                            onChange={(event) => setEnterToSend(event.target.checked)}
+                            className="mt-1 size-4 accent-primary"
+                        />
+                        <span>
+                            <span className="block text-sm font-medium">Send with Enter</span>
+                            <span className="block text-sm text-muted-foreground">
+                                Shift + Enter always starts a new line. Use the send button at any time.
+                            </span>
+                        </span>
+                    </label>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }

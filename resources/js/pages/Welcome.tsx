@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowRight, MessageSquare } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
+import { Brand } from '@/components/chat/Brand';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -12,15 +13,12 @@ interface Props {
 
 export default function Welcome({ laravelVersion }: Props) {
     return (
-        <div className="flex min-h-dvh flex-col bg-background text-foreground">
-            <Head title="Welcome to AI Chat" />
+        <div className="signal-theme flex min-h-dvh flex-col bg-background text-foreground">
+            <Head title="Signal | AI chat workspace" />
 
             <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 sm:px-8 lg:px-12">
                 <header className="flex min-h-20 items-center gap-3 border-b">
-                    <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
-                        <MessageSquare aria-hidden="true" className="size-4" />
-                    </span>
-                    <span className="text-sm font-semibold">AI Chat</span>
+                    <Brand />
                 </header>
 
                 <main className="grid flex-1 items-center gap-10 py-12 sm:py-16 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
@@ -29,7 +27,7 @@ export default function Welcome({ laravelVersion }: Props) {
                             id="welcome-title"
                             className="max-w-xl font-serif text-6xl leading-[0.94] tracking-tight text-balance sm:text-7xl xl:text-[5.75rem]"
                         >
-                            Start with a question.
+                            A little room to think.
                         </h1>
                         <p className="mt-6 max-w-sm text-base leading-7 text-muted-foreground sm:text-lg">
                             An AI chat workspace for exploring ideas, making sense of a topic, and getting a first draft
@@ -45,7 +43,7 @@ export default function Welcome({ laravelVersion }: Props) {
                         </div>
                     </section>
 
-                    <figure className="relative isolate overflow-hidden rounded-3xl bg-[#321e27] p-4 pt-20 sm:p-8 sm:pt-28 lg:p-10 lg:pt-32">
+                    <figure className="relative isolate overflow-hidden rounded-3xl bg-[#262e5b] p-4 pt-20 sm:p-8 sm:pt-28 lg:p-10 lg:pt-32">
                         <img
                             src={sky}
                             alt=""
@@ -55,7 +53,7 @@ export default function Welcome({ laravelVersion }: Props) {
                         />
                         <div
                             aria-hidden="true"
-                            className="absolute inset-0 -z-10 bg-linear-to-b from-[#25131b]/20 via-[#321e27]/45 to-[#321e27]"
+                            className="absolute inset-0 -z-10 bg-linear-to-b from-[#20264b]/25 via-[#262e5b]/45 to-[#262e5b]"
                         />
 
                         <div className="mx-auto max-w-md rounded-2xl border bg-card text-card-foreground shadow-xl">
@@ -68,7 +66,7 @@ export default function Welcome({ laravelVersion }: Props) {
                                     <p>Why does the sky turn red at sunset?</p>
                                 </div>
                                 <div className="grid gap-1">
-                                    <p className="text-xs font-medium text-muted-foreground">Assistant</p>
+                                    <p className="text-xs font-medium text-muted-foreground">Signal</p>
                                     <p>
                                         At sunset, sunlight travels through more of the atmosphere. More blue light
                                         scatters out of the direct path, so more of the red and orange light reaches
