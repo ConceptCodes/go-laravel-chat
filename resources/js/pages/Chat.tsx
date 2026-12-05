@@ -12,6 +12,7 @@ import {
     PencilLine,
     Plus,
     Settings,
+    Square,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -92,6 +93,11 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     const [trace, setTrace] = useState<SearchTrace[]>([]);
     const request = useRef<AbortController | null>(null);
     const [requestError, setRequestError] = useState('');
+    const [stopped, setStopped] = useState(false);
+    const [retryDraft, setRetryDraft] = useState('');
+    const [saving, setSaving] = useState(false);
+    const canStop = pending && !saving;
+    const canRetry = !pending && Boolean(retryDraft) && draft === retryDraft;
     const [commandsOpen, setCommandsOpen] = useState(false);
     const [model, setModel] = useState(defaultModel);
     const selectedModel = approvedModels.find((option) => option.id === model);
@@ -148,11 +154,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     function openConversation(conversation?: Conversation) {
         if (pending) return;
         setOpenMobile(false);
-        if (conversation?.id === activeId) {
-            setDraft('');
-            setRequestError('');
-            return;
-        }
+        if (conversation?.id === activeId) return;
         router.get(conversation ? `/chat/${conversation.id}` : '/chat');
     }
 
@@ -163,6 +165,8 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
         const controller = new AbortController();
         request.current = controller;
         setRequestError('');
+        setStopped(false);
+        setRetryDraft('');
         setPartial('');
         setTrace([]);
         setPendingMessage(text);
@@ -187,6 +191,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                     }
                 },
             );
+            setSaving(true);
             await new Promise<void>((resolve) => {
                 router.get(
                     `/chat/${id}`,
@@ -200,13 +205,17 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                 );
             });
         } catch (err) {
-            if (!controller.signal.aborted) {
-                setDraft(draft);
+            setDraft(draft);
+            setRetryDraft(draft);
+            if (controller.signal.aborted) {
+                setStopped(true);
+            } else {
                 setRequestError(err instanceof Error ? err.message : 'Could not send the message. Try again.');
-                window.requestAnimationFrame(() => composer.current?.focus());
             }
+            window.requestAnimationFrame(() => composer.current?.focus());
         } finally {
             request.current = null;
+            setSaving(false);
             setPendingMessage('');
             setPartial('');
             setTrace([]);
@@ -367,6 +376,8 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                                 onChange={(event) => {
                                     setDraft(event.target.value);
                                     setRequestError('');
+                                    setStopped(false);
+                                    setRetryDraft('');
                                 }}
                                 onKeyDown={(event) => {
                                     if (
@@ -402,18 +413,36 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                                         </DropdownMenuRadioGroup>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
-                                <InputGroupButton
-                                    type="submit"
-                                    variant="default"
-                                    size="icon-sm"
-                                    className="size-10"
-                                    aria-label="Send message"
-                                    disabled={!draft.trim() || pending}
-                                >
-                                    <ArrowUp />
-                                </InputGroupButton>
+                                {canStop ? (
+                                    <InputGroupButton
+                                        key="stop"
+                                        type="button"
+                                        variant="default"
+                                        size="icon-sm"
+                                        className="size-10"
+                                        aria-label="Stop generating"
+                                        onClick={() => request.current?.abort()}
+                                    >
+                                        <Square className="fill-current" />
+                                    </InputGroupButton>
+                                ) : (
+                                    <InputGroupButton
+                                        key="send"
+                                        type="submit"
+                                        variant="default"
+                                        size={canRetry ? 'sm' : 'icon-sm'}
+                                        className={canRetry ? 'h-10' : 'size-10'}
+                                        aria-label={canRetry ? 'Retry message' : 'Send message'}
+                                        disabled={!draft.trim() || pending}
+                                    >
+                                        {canRetry ? 'Retry' : <ArrowUp />}
+                                    </InputGroupButton>
+                                )}
                             </InputGroupAddon>
                         </InputGroup>
+                        <p role="status" className={stopped ? 'mt-2 text-sm text-muted-foreground' : 'sr-only'}>
+                            {stopped ? 'Generation stopped. You can edit or retry your message.' : ''}
+                        </p>
                         <p
                             id="chat-message-error"
                             aria-live="polite"
