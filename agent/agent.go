@@ -11,11 +11,12 @@ import (
 const maxToolCalls = 4
 
 type Message struct {
-	Role       string     `json:"role"`
-	Content    string     `json:"content"`
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string     `json:"tool_call_id,omitempty"`
-	FollowUps  []string   `json:"followUps,omitempty"`
+	Role       string          `json:"role"`
+	Content    string          `json:"content"`
+	ToolCalls  []ToolCall      `json:"tool_calls,omitempty"`
+	ToolCallID string          `json:"tool_call_id,omitempty"`
+	FollowUps  []string        `json:"followUps,omitempty"`
+	Trace      json.RawMessage `json:"trace,omitempty"`
 }
 
 type ToolCall struct {
@@ -53,6 +54,7 @@ type Event struct {
 	Text   string   `json:"text,omitempty"`
 	Call   ToolCall `json:"-"`
 	Result string   `json:"-"`
+	Failed bool     `json:"-"`
 }
 
 type ModelHandler func(context.Context, ModelRequest) (Message, error)
@@ -157,8 +159,10 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 				return nil, err
 			}
 			result := "This tool is unavailable."
+			failed := true
 			if run, ok := a.tools[call.Function.Name]; ok {
 				result, err = run(ctx, json.RawMessage(call.Function.Arguments))
+				failed = err != nil
 				if err != nil {
 					if ctx.Err() != nil {
 						return nil, ctx.Err()
@@ -167,7 +171,7 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 				}
 			}
 			messages = append(messages, Message{Role: "tool", Content: result, ToolCallID: call.ID})
-			if err := emit(Event{Type: "tool_finished", Call: call, Result: result}); err != nil {
+			if err := emit(Event{Type: "tool_finished", Call: call, Result: result, Failed: failed}); err != nil {
 				return nil, err
 			}
 		}
@@ -217,6 +221,7 @@ func recentHistory(history []Message) []Message {
 	messages := slices.Clone(history[start:])
 	for i := range messages {
 		messages[i].FollowUps = nil
+		messages[i].Trace = nil
 	}
 	return messages
 }

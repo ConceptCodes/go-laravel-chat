@@ -1,3 +1,5 @@
+import type { Feedback } from './conversations';
+
 interface ChatInput {
     message: string;
     model: string;
@@ -5,7 +7,11 @@ interface ChatInput {
     version: number;
 }
 
-async function request(path: string, method: string, body?: ChatInput): Promise<Response> {
+async function request(
+    path: string,
+    method: string,
+    body?: ChatInput | { rating: Feedback | 'clear' },
+): Promise<Response> {
     const token = document.cookie
         .split('; ')
         .find((part) => part.startsWith('XSRF-TOKEN='))
@@ -41,6 +47,10 @@ export async function sendChat(input: ChatInput): Promise<number> {
 
 export async function stopChat(id: number, version: number): Promise<void> {
     await request(`/chat/${id}/reply/${version}`, 'DELETE');
+}
+
+export async function rateReply(chatId: number, messageId: number, rating: Feedback | 'clear'): Promise<void> {
+    await request(`/chat/${chatId}/messages/${messageId}/feedback`, 'PUT', { rating });
 }
 
 export interface ChatBroadcast {

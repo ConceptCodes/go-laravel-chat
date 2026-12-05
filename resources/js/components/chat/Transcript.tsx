@@ -1,8 +1,4 @@
-import { Check, Copy } from 'lucide-react';
-import { useState } from 'react';
-
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
-import { Button } from '@/components/ui/button';
 import { Message, MessageContent } from '@/components/ui/message';
 import {
     MessageScroller,
@@ -14,31 +10,21 @@ import {
 } from '@/components/ui/message-scroller';
 
 import { AssistantMarkdown } from './AssistantMarkdown';
+import { ReplyActions } from './ReplyActions';
 import type { Turn } from './conversations';
 import { ResearchTrace } from './ResearchTrace';
 
-function CopyReply({ text }: { text: string }) {
-    const [status, setStatus] = useState('');
-    async function copy() {
-        try {
-            await navigator.clipboard.writeText(text);
-            setStatus('Reply copied');
-        } catch {
-            setStatus('Couldn’t copy. Select the reply to copy it.');
-        }
-    }
-
-    return (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Button variant="ghost" size="icon-sm" aria-label="Copy reply" onClick={() => void copy()}>
-                {status === 'Reply copied' ? <Check /> : <Copy />}
-            </Button>
-            <span role="status">{status}</span>
-        </div>
-    );
-}
-
-export function Transcript({ turns, pending, streaming }: { turns: Turn[]; pending: boolean; streaming: boolean }) {
+export function Transcript({
+    chatId,
+    turns,
+    pending,
+    streaming,
+}: {
+    chatId?: number;
+    turns: Turn[];
+    pending: boolean;
+    streaming: boolean;
+}) {
     const latestAssistant = streaming ? 'pending-assistant' : turns.findLast((turn) => turn.role === 'assistant')?.id;
 
     return (
@@ -78,7 +64,17 @@ export function Transcript({ turns, pending, streaming }: { turns: Turn[]; pendi
                                             ) : turn.text ? (
                                                 <AssistantMarkdown text={turn.text} />
                                             ) : null}
-                                            {!user && turn.id !== 'pending-assistant' && <CopyReply text={turn.text} />}
+                                            {!user &&
+                                                chatId !== undefined &&
+                                                typeof turn.id === 'number' &&
+                                                turn.text.trim() && (
+                                                    <ReplyActions
+                                                        chatId={chatId}
+                                                        messageId={turn.id}
+                                                        text={turn.text}
+                                                        feedback={turn.feedback}
+                                                    />
+                                                )}
                                         </MessageContent>
                                     </Message>
                                 </MessageScrollerItem>

@@ -1,13 +1,19 @@
+export type Feedback = 'up' | 'down';
+
 export interface Turn {
     id: number | 'pending-user' | 'pending-assistant';
     role: 'user' | 'assistant';
     text: string;
     trace?: SearchTrace[];
     followUps?: string[];
+    feedback?: Feedback;
 }
 
 export interface SearchTrace {
     id: string;
+    kind?: 'load_skill' | 'read_skill_reference';
+    skill?: string;
+    reference?: string;
     query?: string;
     status: 'running' | 'completed' | 'failed';
     sources?: { title: string; url: string }[];

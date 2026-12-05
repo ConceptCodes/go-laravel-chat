@@ -55,13 +55,10 @@ func (j GenerateChatReply) Handle(ctx context.Context) error {
 				return nil
 			}
 		case "tool_started", "tool_finished":
-			var result *string
 			if event.Type == "tool_started" {
 				reply.Text = ""
-			} else {
-				result = &event.Result
 			}
-			if step := services.SearchStep(event.Call, result); step != nil {
+			if step := services.ResearchActivity(event); step != nil {
 				found := false
 				for i := range trace {
 					if trace[i].ID == step.ID {
@@ -89,9 +86,10 @@ func (j GenerateChatReply) Handle(ctx context.Context) error {
 		return err
 	})
 	if err == nil {
-		if len(turn) > 0 && time.Until(replyDeadline) > services.FollowUpTimeout+time.Second {
-			answer := &turn[len(turn)-1]
-			if answer.Role == "assistant" && len(answer.ToolCalls) == 0 {
+		answer := &turn[len(turn)-1]
+		if answer.Role == "assistant" && len(answer.ToolCalls) == 0 {
+			answer.Trace = reply.Trace
+			if time.Until(replyDeadline) > services.FollowUpTimeout+time.Second {
 				answer.FollowUps = services.FollowUps(
 					run, services.From(run).OpenRouter, openrouter.ModelID(reply.Model), reply.Prompt, answer.Content,
 				)

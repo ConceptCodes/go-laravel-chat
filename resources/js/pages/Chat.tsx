@@ -330,6 +330,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                         <h1 className="sr-only">{title ?? 'New conversation'}</h1>
                         <Transcript
                             key={activeId ?? 'new'}
+                            chatId={activeId}
                             turns={displayedTurns}
                             pending={pending && !partial && !trace.length}
                             streaming={pending}

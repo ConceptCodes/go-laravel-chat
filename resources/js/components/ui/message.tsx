@@ -1,6 +1,9 @@
 import * as React from 'react';
 import { cn } from 'cn';
 
+import { Button } from './button';
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
+
 function MessageGroup({ className, ...props }: React.ComponentProps<'div'>) {
     return <div data-slot="message-group" className={cn('flex min-w-0 flex-col gap-2', className)} {...props} />;
 }
@@ -71,4 +74,28 @@ function MessageFooter({ className, ...props }: React.ComponentProps<'div'>) {
     );
 }
 
-export { MessageGroup, Message, MessageAvatar, MessageContent, MessageFooter, MessageHeader };
+function MessageActions({ className, ...props }: React.ComponentProps<typeof MessageFooter>) {
+    return <MessageFooter className={cn('gap-1 px-0', className)} {...props} />;
+}
+
+function MessageAction({ label, ...props }: React.ComponentProps<typeof Button> & { label: string }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={<Button type="button" variant="ghost" size="icon-sm" aria-label={label} {...props} />}
+            />
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+export {
+    MessageGroup,
+    Message,
+    MessageAvatar,
+    MessageContent,
+    MessageFooter,
+    MessageHeader,
+    MessageActions,
+    MessageAction,
+};

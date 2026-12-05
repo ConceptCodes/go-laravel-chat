@@ -45,10 +45,13 @@ func researchAgent(model *openrouter.Client, search *exa.Client) *agent.Agent {
 }
 
 type ResearchStep struct {
-	ID      string           `json:"id"`
-	Query   string           `json:"query,omitempty"`
-	Status  string           `json:"status"`
-	Sources []ResearchSource `json:"sources,omitempty"`
+	Kind      string           `json:"kind,omitempty"`
+	Skill     string           `json:"skill,omitempty"`
+	Reference string           `json:"reference,omitempty"`
+	ID        string           `json:"id"`
+	Query     string           `json:"query,omitempty"`
+	Status    string           `json:"status"`
+	Sources   []ResearchSource `json:"sources,omitempty"`
 }
 
 type ResearchSource struct {
@@ -83,4 +86,37 @@ func SearchStep(call agent.ToolCall, result *string) *ResearchStep {
 		step.Sources = append(step.Sources, ResearchSource{Title: result.Title, URL: result.URL})
 	}
 	return step
+}
+
+func ResearchActivity(event agent.Event) *ResearchStep {
+	var result *string
+	if event.Type == "tool_finished" {
+		result = &event.Result
+	}
+	call := event.Call
+	switch call.Function.Name {
+	case "web_search":
+		return SearchStep(call, result)
+	case "load_skill", "read_skill_reference":
+		step := &ResearchStep{ID: call.ID, Kind: call.Function.Name, Status: "running"}
+		if result == nil {
+			return step
+		}
+		if event.Failed {
+			step.Status = "failed"
+			return step
+		}
+		var input struct {
+			Skill     string `json:"skill"`
+			Reference string `json:"reference"`
+		}
+		if err := json.Unmarshal([]byte(call.Function.Arguments), &input); err == nil {
+			step.Skill = input.Skill
+			step.Reference = input.Reference
+		}
+		step.Status = "completed"
+		return step
+	default:
+		return nil
+	}
 }

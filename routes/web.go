@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/chat"
+	"app/handlers/chatfeedback"
 	"app/handlers/chatmessages"
 	"app/handlers/chatsettings"
 	"app/handlers/sessions"
@@ -34,6 +35,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("chat.messages"))
 		route.Delete("/chat/{chat}/reply/{version}", chatmessages.Destroy)
 		route.Put("/chat/settings", chatsettings.Update)
+		route.Put("/chat/{chat}/messages/{message}/feedback", chatfeedback.Update)
 		route.Post("/logout", sessions.Destroy)
 	})
 

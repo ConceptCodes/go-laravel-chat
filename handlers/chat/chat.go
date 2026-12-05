@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 
 	"go.laravel.com/config"
 	"go.laravel.com/date"
@@ -27,6 +28,7 @@ type turn struct {
 	Role      string                  `json:"role"`
 	Text      string                  `json:"text"`
 	Trace     []services.ResearchStep `json:"trace,omitempty"`
+	Feedback  string                  `json:"feedback,omitempty"`
 	FollowUps []string                `json:"followUps,omitempty"`
 }
 
@@ -76,6 +78,11 @@ func loadConversation(ctx context.Context, id int64) (*conversation, error) {
 		return nil, err
 	}
 
+	ratings, err := chatstore.Feedback(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
 	if state.Reply != nil && state.Reply.Status == "pending" && !state.Reply.Pending(date.Now(ctx)) {
 		state.Reply.Status = "failed"
 	}
@@ -93,8 +100,14 @@ func loadConversation(ctx context.Context, id int64) (*conversation, error) {
 			if len(message.ToolCalls) == 0 {
 				latestAssistant = len(active.Turns)
 				latestTrace = trace
+				if len(message.Trace) > 0 {
+					if err := json.Unmarshal(message.Trace, &latestTrace); err != nil {
+						return nil, err
+					}
+				}
 				active.Turns = append(active.Turns, turn{
-					ID: i, Role: "assistant", Text: message.Content, FollowUps: message.FollowUps,
+					ID: i, Role: "assistant", Text: message.Content,
+					FollowUps: message.FollowUps, Feedback: ratings[int64(i)],
 				})
 				continue
 			}

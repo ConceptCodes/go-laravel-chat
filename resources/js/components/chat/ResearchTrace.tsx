@@ -16,6 +16,16 @@ import {
 import { safeWebURL } from './AssistantMarkdown';
 import type { SearchTrace } from './conversations';
 
+const activityTitles = {
+    search: { running: 'Searching the web…', failed: 'Web search failed', completed: 'Searched the web' },
+    load_skill: { running: 'Loading skill…', failed: 'Skill load failed', completed: 'Loaded skill' },
+    read_skill_reference: {
+        running: 'Reading skill reference…',
+        failed: 'Skill reference failed',
+        completed: 'Read skill reference',
+    },
+};
+
 export function ResearchTrace({ steps, live }: { steps: SearchTrace[]; live: boolean }) {
     return (
         <Trace role="group" aria-label="Research activity" className="mb-2">
@@ -37,20 +47,20 @@ export function ResearchTrace({ steps, live }: { steps: SearchTrace[]; live: boo
                         return (
                             <div key={step.id} className="min-w-0">
                                 <TraceLine status={running ? 'running' : failed ? 'error' : undefined}>
-                                    <TraceTitle>
-                                        {running
-                                            ? 'Searching the web…'
-                                            : failed
-                                              ? 'Web search failed'
-                                              : 'Searched the web'}
-                                    </TraceTitle>
-                                    {step.status === 'completed' && (
+                                    <TraceTitle>{activityTitles[step.kind ?? 'search'][step.status]}</TraceTitle>
+                                    {!step.kind && step.status === 'completed' && (
                                         <TraceDescription>
                                             {count === 1 ? '1 source' : `${count} sources`}
                                         </TraceDescription>
                                     )}
                                 </TraceLine>
                                 {step.query && <p>{step.query}</p>}
+                                {step.skill && (
+                                    <p className="wrap-anywhere">
+                                        {step.skill}
+                                        {step.reference && ` / ${step.reference}`}
+                                    </p>
+                                )}
                                 {count > 0 && (
                                     <ul aria-label="Sources found" className="mt-1 flex flex-wrap gap-1.5">
                                         {step.sources?.map((source, index) => {

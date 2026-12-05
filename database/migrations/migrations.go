@@ -9,4 +9,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000003_add_enter_to_send_to_users_table", Run: addEnterToSendToUsersTable},
 	{Name: "0001_01_01_000004_create_chats_table", Run: createChatsTable},
 	{Name: "0001_01_01_000005_add_reply_to_chat_checkpoints", Run: addReplyToChatCheckpoints},
+	{Name: "0001_01_01_000006_create_chat_feedback_table", Run: createChatFeedbackTable},
 }
