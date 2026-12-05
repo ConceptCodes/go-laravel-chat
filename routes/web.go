@@ -32,6 +32,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/chat/{chat}", chat.Destroy)
 		route.Post("/chat/messages", chatmessages.Store).
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("chat.messages"))
+		route.Delete("/chat/{chat}/reply/{version}", chatmessages.Destroy)
 		route.Put("/chat/settings", chatsettings.Update)
 		route.Post("/logout", sessions.Destroy)
 	})

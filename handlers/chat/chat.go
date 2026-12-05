@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 
+	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -14,9 +16,10 @@ import (
 )
 
 type conversation struct {
-	ID      int64  `json:"id"`
-	Version int64  `json:"version"`
-	Turns   []turn `json:"turns"`
+	Reply   *chatstore.Reply `json:"reply,omitempty"`
+	ID      int64            `json:"id"`
+	Version int64            `json:"version"`
+	Turns   []turn           `json:"turns"`
 }
 
 type turn struct {
@@ -48,6 +51,12 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	var live any
+	broadcasting := config.From(r).Broadcasting
+	if connection := broadcasting.Connections[broadcasting.Connection]; connection.Driver == "reverb" {
+		live = map[string]string{"key": connection.Key, "url": connection.URL}
+	}
+
 	inertia.EncryptHistory(r)
 	return inertia.Render("Chat", inertia.Props{
 		"email":          user.Email,
@@ -56,6 +65,7 @@ func Show(r *web.Request) *web.Response {
 		"defaultModel":   openrouter.DefaultModel,
 		"conversations":  conversations,
 		"active":         active,
+		"live":           live,
 	}).WithHeader("Cache-Control", "no-store")
 }
 
@@ -65,7 +75,10 @@ func loadConversation(ctx context.Context, id int64) (*conversation, error) {
 		return nil, err
 	}
 
-	active := &conversation{ID: id, Version: state.Version, Turns: []turn{}}
+	if state.Reply != nil && state.Reply.Status == "pending" && !state.Reply.Pending(date.Now(ctx)) {
+		state.Reply.Status = "failed"
+	}
+	active := &conversation{ID: id, Version: state.Version, Turns: []turn{}, Reply: state.Reply}
 	var trace, latestTrace []services.ResearchStep
 	latestAssistant := -1
 	calls := make(map[string]agent.ToolCall)

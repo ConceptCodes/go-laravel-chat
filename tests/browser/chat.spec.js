@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('stops a streamed reply and saves a successful retry', async ({ page }) => {
+test('restores a partial reply on refresh, then stops and retries it', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Email').fill('browser@example.test');
     await page.getByLabel('Password').fill('password');
@@ -11,6 +11,18 @@ test('stops a streamed reply and saves a successful retry', async ({ page }) => 
     const prompt = 'Try this research prompt.';
     await composer.fill(prompt);
     await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByText('Partial browser test reply.')).toBeVisible();
+
+    await expect(page).toHaveURL(/\/chat\/\d+$/);
+    const frames = [];
+    page.on('websocket', (socket) => {
+        socket.on('framereceived', ({ payload }) => frames.push(JSON.parse(payload.toString()).event));
+    });
+    const authorized = page.waitForResponse((response) => new URL(response.url()).pathname === '/broadcasting/auth');
+    await page.reload();
+    expect((await authorized).ok()).toBe(true);
+    await expect.poll(() => frames).toContain('reply.updated');
+    await expect(page.getByText(prompt, { exact: true })).toHaveCount(1);
     await expect(page.getByText('Partial browser test reply.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Stop generating' }).click();

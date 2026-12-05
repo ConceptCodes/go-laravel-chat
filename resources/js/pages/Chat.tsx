@@ -19,14 +19,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Brand } from '@/components/chat/Brand';
 import { ConversationTitle } from '@/components/chat/ConversationTitle';
 import { SidebarConversation } from '@/components/chat/SidebarConversation';
-import {
-    ideas,
-    type ActiveConversation,
-    type Conversation,
-    type SearchTrace,
-    type Turn,
-} from '@/components/chat/conversations';
-import { streamChat } from '@/components/chat/stream';
+import { ideas, type ActiveConversation, type Conversation, type Turn } from '@/components/chat/conversations';
+import { type ChatBroadcast, sendChat, stopChat, watchChat } from '@/components/chat/stream';
 import { Transcript } from '@/components/chat/Transcript';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -67,6 +61,7 @@ interface Props {
     defaultModel: string;
     conversations: Conversation[];
     active: ActiveConversation | null;
+    live: ChatBroadcast | null;
 }
 
 const ideaIcons = [PencilLine, Compass, BookOpen];
@@ -83,23 +78,26 @@ export default function Chat(props: Props) {
     );
 }
 
-function Workspace({ email, enterToSend, approvedModels, defaultModel, conversations, active }: Props) {
+function Workspace({ email, enterToSend, approvedModels, defaultModel, conversations, active, live }: Props) {
     const { setOpenMobile } = useSidebar();
     const { dark, setDarkMode } = useDarkMode();
-    const [draft, setDraft] = useState('');
-    const [pendingMessage, setPendingMessage] = useState('');
-    const pending = Boolean(pendingMessage);
-    const [partial, setPartial] = useState('');
-    const [trace, setTrace] = useState<SearchTrace[]>([]);
-    const request = useRef<AbortController | null>(null);
-    const [requestError, setRequestError] = useState('');
-    const [stopped, setStopped] = useState(false);
-    const [retryDraft, setRetryDraft] = useState('');
+    const [draftOverride, setDraft] = useState<string | null>(null);
+    const [sendingPrompt, setSendingPrompt] = useState('');
     const [saving, setSaving] = useState(false);
-    const canStop = pending && !saving;
+    const [requestError, setRequestError] = useState('');
+    const reply = active?.reply;
+    const replyPending = reply?.status === 'pending';
+    const pending = Boolean(sendingPrompt) || replyPending;
+    const retryDraft = reply && !replyPending ? reply.prompt : '';
+    const draft = draftOverride ?? retryDraft;
+    const partial = replyPending ? reply.text : '';
+    const trace = replyPending ? (reply.trace ?? []) : [];
+    const canStop = replyPending && !saving;
     const canRetry = !pending && Boolean(retryDraft) && draft === retryDraft;
+    const stopped = reply?.status === 'stopped';
     const [commandsOpen, setCommandsOpen] = useState(false);
-    const [model, setModel] = useState(defaultModel);
+    const [chosenModel, setModel] = useState<string>();
+    const model = chosenModel ?? reply?.model ?? defaultModel;
     const selectedModel = approvedModels.find((option) => option.id === model);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const settings = useForm({ enter_to_send: enterToSend });
@@ -107,18 +105,54 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     const logout = useForm({});
 
     const activeId = active?.id;
+    const broadcastURL = live?.url;
+    const broadcastKey = live?.key;
     const title = conversations.find((conversation) => conversation.id === activeId)?.title;
     const titlesPending = conversations.some((conversation) => conversation.titlePending);
-    const error = requestError;
+    const error =
+        requestError ||
+        (reply?.status === 'failed' && !sendingPrompt ? 'Signal couldn’t complete the reply. Please try again.' : '');
     const turns: Turn[] = active?.turns ?? [];
     const displayedTurns: Turn[] = pending
-        ? [...turns, { id: 'pending-user', role: 'user', text: pendingMessage }]
+        ? [...turns, { id: 'pending-user', role: 'user', text: replyPending ? reply.prompt : sendingPrompt }]
         : turns;
     if (pending && (partial || trace.length)) {
         displayedTurns.push({ id: 'pending-assistant', role: 'assistant', text: partial, trace });
     }
 
-    useEffect(() => () => request.current?.abort(), []);
+    useEffect(() => {
+        if (!activeId || !replyPending) return;
+
+        let loading = false;
+        const refresh = () => {
+            if (disposed || loading || document.visibilityState !== 'visible') return;
+            loading = true;
+            router.reload({
+                only: ['active', 'conversations'],
+                onFinish: () => {
+                    loading = false;
+                },
+            });
+        };
+        let disconnect: (() => void) | undefined;
+        let disposed = false;
+        if (broadcastKey && broadcastURL) {
+            void watchChat(activeId, { key: broadcastKey, url: broadcastURL }, refresh)
+                .then((cleanup) => {
+                    if (disposed) cleanup();
+                    else disconnect = cleanup;
+                })
+                .catch(() => undefined);
+        }
+        const poll = window.setInterval(refresh, 800);
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            disposed = true;
+            window.clearInterval(poll);
+            document.removeEventListener('visibilitychange', refresh);
+            disconnect?.();
+        };
+    }, [activeId, replyPending, broadcastKey, broadcastURL]);
 
     useEffect(() => {
         if (!titlesPending || pending) return;
@@ -160,38 +194,18 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
 
     async function send() {
         const text = draft.trim();
-        if (!text || request.current) return;
+        if (!text || pending || saving) return;
 
-        const controller = new AbortController();
-        request.current = controller;
         setRequestError('');
-        setStopped(false);
-        setRetryDraft('');
-        setPartial('');
-        setTrace([]);
-        setPendingMessage(text);
+        setSendingPrompt(text);
         setDraft('');
         try {
-            const id = await streamChat(
-                { message: text, model, chat_id: activeId ?? 0, version: active?.version ?? 0 },
-                controller.signal,
-                (event) => {
-                    if (event.type === 'tool') {
-                        setPartial('');
-                    } else if (event.type === 'trace') {
-                        const { step } = event;
-                        if (step.status === 'running') setPartial('');
-                        setTrace((current) =>
-                            current.some((item) => item.id === step.id)
-                                ? current.map((item) => (item.id === step.id ? step : item))
-                                : [...current, step],
-                        );
-                    } else if (event.type === 'text') {
-                        setPartial((current) => current + event.text);
-                    }
-                },
-            );
-            setSaving(true);
+            const id = await sendChat({
+                message: text,
+                model,
+                chat_id: activeId ?? 0,
+                version: active?.version ?? 0,
+            });
             await new Promise<void>((resolve) => {
                 router.get(
                     `/chat/${id}`,
@@ -200,25 +214,33 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                         preserveState: true,
                         preserveScroll: true,
                         replace: activeId === id,
+                        onSuccess: () => setDraft(null),
                         onFinish: () => resolve(),
                     },
                 );
             });
         } catch (err) {
             setDraft(draft);
-            setRetryDraft(draft);
-            if (controller.signal.aborted) {
-                setStopped(true);
-            } else {
-                setRequestError(err instanceof Error ? err.message : 'Could not send the message. Try again.');
-            }
+            setRequestError(err instanceof Error ? err.message : 'Could not send the message. Try again.');
             window.requestAnimationFrame(() => composer.current?.focus());
         } finally {
-            request.current = null;
+            setSendingPrompt('');
+        }
+    }
+
+    async function stop() {
+        if (!active || !canStop) return;
+        setSaving(true);
+        try {
+            await stopChat(active.id, active.version);
+            router.reload({
+                only: ['active'],
+                onSuccess: () => setDraft(null),
+                onFinish: () => setSaving(false),
+            });
+        } catch (err) {
+            setRequestError(err instanceof Error ? err.message : 'Could not stop the reply. Try again.');
             setSaving(false);
-            setPendingMessage('');
-            setPartial('');
-            setTrace([]);
         }
     }
 
@@ -376,8 +398,6 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                                 onChange={(event) => {
                                     setDraft(event.target.value);
                                     setRequestError('');
-                                    setStopped(false);
-                                    setRetryDraft('');
                                 }}
                                 onKeyDown={(event) => {
                                     if (
@@ -421,7 +441,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                                         size="icon-sm"
                                         className="size-10"
                                         aria-label="Stop generating"
-                                        onClick={() => request.current?.abort()}
+                                        onClick={() => void stop()}
                                     >
                                         <Square className="fill-current" />
                                     </InputGroupButton>

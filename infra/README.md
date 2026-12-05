@@ -7,7 +7,7 @@ Create a PostgreSQL service named `Postgres` and two GitHub-backed services from
 | Web | Image default | `/usr/local/bin/signal migrate --force` | `/up` |
 | Worker | `/usr/local/bin/signal queue:work` | None | None |
 
-Set `PORT=8000` on Web and expose a public domain targeting port 8000. Worker runs the database queue, which generates conversation titles. Run the first Web deployment successfully before starting Worker so the queue tables exist.
+Set `PORT=8000` on Web and expose a public domain targeting port 8000. Worker runs the database queue, which generates replies and conversation titles. Run the first Web deployment successfully before starting Worker so the queue tables exist.
 
 Set these Railway variables on both application services.
 
@@ -27,6 +27,10 @@ The image listens on port 8000. Keep the Railway `PORT` variable and public doma
 The runtime image contains the static Go binary, frontend assets, and CA certificates. Enter migration and worker commands directly in Railway because the image has no shell.
 
 Build the image locally from the repository root with `docker build -f infra/Dockerfile -t signal:local .`.
+
+## Enable Reverb updates
+
+Use a production Reverb service with a public TLS endpoint. Set `BROADCAST_CONNECTION=reverb` and the same `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST`, `REVERB_PORT=443`, and `REVERB_SCHEME=https` on Web and Worker. Configure Reverb to allow the Web service's origin. Signal passes the public key and endpoint to the browser at runtime. The secret stays on the servers.
 
 ## Gate automatic deployments on the image scan
 

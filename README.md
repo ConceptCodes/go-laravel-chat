@@ -6,7 +6,7 @@ Signal is a research chat application for comparing technical options, checking 
 
 Choose a model and follow its reply as it streams. When the model searches the web, Signal shows the search query and links to the results. You can stop a reply, edit or retry the prompt, and return to saved conversations from the sidebar.
 
-Signal uses Laravel for Go, Inertia, and React. OpenRouter supplies model responses, Exa searches the web, and PostgreSQL stores conversations, sessions, and queued jobs. A background worker generates conversation titles.
+Signal uses Laravel for Go, Inertia, and React. OpenRouter supplies model responses, Exa searches the web, and PostgreSQL stores conversations, sessions, and queued jobs. A background worker generates replies and conversation titles. Signal saves the prompt and reply progress so you can refresh while a reply is generating.
 
 ## Run Signal locally
 
@@ -35,6 +35,8 @@ Install Go 1.27 or later, Node.js 24.11 or later in the 24.x release line, and P
    ```
 
 Open [Signal at localhost](http://localhost:8000) and sign in with `test@example.com` and the password `password`. Use the seeded account only for local development.
+
+To enable live updates through Reverb locally, set `BROADCAST_CONNECTION=reverb` and supply matching `REVERB_APP_ID`, `REVERB_APP_KEY`, and `REVERB_APP_SECRET` values in `.env`. Start Reverb in a separate terminal with `go run . reverb:start`. The browser polls for saved progress if Reverb is unavailable.
 
 ## Run the checks
 

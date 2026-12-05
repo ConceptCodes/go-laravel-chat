@@ -12,6 +12,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/console"
 
 	"app/agent"
 	"app/bootstrap"
@@ -36,8 +37,18 @@ func main() {
 					if err := request.OnText("Partial browser test reply."); err != nil {
 						return agent.Message{}, err
 					}
-					<-ctx.Done()
-					return agent.Message{}, ctx.Err()
+					tick := time.NewTicker(500 * time.Millisecond)
+					defer tick.Stop()
+					for {
+						select {
+						case <-ctx.Done():
+							return agent.Message{}, ctx.Err()
+						case <-tick.C:
+							if err := request.OnText(" "); err != nil {
+								return agent.Message{}, err
+							}
+						}
+					}
 				}
 				text := "Completed browser test reply."
 				if err := request.OnText(text); err != nil {
@@ -59,6 +70,16 @@ func main() {
 		user.Email = "browser@example.test"
 	}); err != nil {
 		log.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for _, command := range [][]string{{"queue:work", "database"}, {"reverb:start"}} {
+		go func() {
+			if err := app.Call(ctx, console.New(os.Stdin, os.Stdout, os.Stderr), command...); err != nil && ctx.Err() == nil {
+				log.Fatal(err)
+			}
+		}()
 	}
 
 	listener, err := net.Listen("tcp", "127.0.0.1:8010")

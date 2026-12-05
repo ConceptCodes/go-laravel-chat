@@ -22,6 +22,13 @@ export interface ActiveConversation {
     id: number;
     version: number;
     turns: Turn[];
+    reply?: {
+        status: 'pending' | 'stopped' | 'failed';
+        prompt: string;
+        model: string;
+        text: string;
+        trace?: SearchTrace[];
+    };
 }
 
 export const ideas = [

@@ -21,11 +21,14 @@ type Chat struct {
 }
 
 type Checkpoint struct {
-	Version  int64
-	Messages []agent.Message
+	Reply     *Reply
+	replyData string
+	Version   int64
+	Messages  []agent.Message
 }
 
 type checkpointRow struct {
+	Reply    string
 	Version  int64
 	Messages string
 }
@@ -49,7 +52,12 @@ func Load(ctx context.Context, chatID int64) (Checkpoint, error) {
 	if err != nil {
 		return Checkpoint{}, err
 	}
-	state := Checkpoint{Version: row.Version}
+	state := Checkpoint{Version: row.Version, replyData: row.Reply}
+	if row.Reply != "" {
+		if err := json.Unmarshal([]byte(row.Reply), &state.Reply); err != nil {
+			return Checkpoint{}, err
+		}
+	}
 	if err := json.Unmarshal([]byte(row.Messages), &state.Messages); err != nil {
 		return Checkpoint{}, fmt.Errorf("decode chat %d checkpoint: %w", chatID, err)
 	}

@@ -1,11 +1,3 @@
-import type { SearchTrace } from './conversations';
-
-type ChatEvent =
-    | { type: 'start' | 'tool' }
-    | { type: 'text' | 'error'; text: string }
-    | { type: 'trace'; step: SearchTrace }
-    | { type: 'done'; chatId: number };
-
 interface ChatInput {
     message: string;
     model: string;
@@ -13,61 +5,64 @@ interface ChatInput {
     version: number;
 }
 
-export async function streamChat(
-    input: ChatInput,
-    signal: AbortSignal,
-    onEvent: (event: ChatEvent) => void,
-): Promise<number> {
+async function request(path: string, method: string, body?: ChatInput): Promise<Response> {
     const token = document.cookie
         .split('; ')
         .find((part) => part.startsWith('XSRF-TOKEN='))
         ?.slice('XSRF-TOKEN='.length);
-    const response = await fetch('/chat/messages', {
-        method: 'POST',
-        signal,
+    const response = await fetch(path, {
+        method,
         headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',
             ...(token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {}),
         },
-        body: JSON.stringify(input),
+        body: body ? JSON.stringify(body) : undefined,
     });
 
-    if (!response.ok) {
-        if (response.status === 429) throw new Error('Too many requests. Try again in a minute.');
-        if (response.status === 401 || response.status === 419) {
-            throw new Error('Your session expired. Reload the page and sign in again.');
-        }
-        if (response.status === 422) {
-            const { errors } = (await response.json()) as { errors?: Record<string, string[]> };
-            const detail = errors?.message?.[0] ?? errors?.model?.[0];
-            if (detail) throw new Error(detail);
-        }
-        throw new Error('Could not send the message. Try again.');
+    if (response.ok) return response;
+    if (response.status === 429) throw new Error('Too many requests. Try again in a minute.');
+    if (response.status === 401 || response.status === 419) {
+        throw new Error('Your session expired. Reload the page and sign in again.');
     }
-    if (!response.body || !response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
-        throw new Error('The server returned an unexpected response.');
+    if (response.status === 422) {
+        const { errors } = (await response.json()) as { errors?: Record<string, string[]> };
+        const detail = errors?.message?.[0] ?? errors?.model?.[0];
+        if (detail) throw new Error(detail);
     }
+    throw new Error('Could not update the conversation. Try again.');
+}
 
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = '';
-    try {
-        for (;;) {
-            const { value, done } = await reader.read();
-            if (done) throw new Error('The reply was interrupted. Please try again.');
-            buffer += value;
-            const lines = buffer.split('\n');
-            buffer = lines.pop() ?? '';
-            for (const line of lines) {
-                if (!line.trim()) continue;
-                const event = JSON.parse(line) as ChatEvent;
-                if (event.type === 'error') throw new Error(event.text);
-                if (event.type === 'done') return event.chatId;
-                onEvent(event);
-            }
-        }
-    } finally {
-        await reader.cancel().catch(() => undefined);
-        reader.releaseLock();
-    }
+export async function sendChat(input: ChatInput): Promise<number> {
+    const response = await request('/chat/messages', 'POST', input);
+    const { chatId } = (await response.json()) as { chatId: number };
+    return chatId;
+}
+
+export async function stopChat(id: number, version: number): Promise<void> {
+    await request(`/chat/${id}/reply/${version}`, 'DELETE');
+}
+
+export interface ChatBroadcast {
+    key: string;
+    url: string;
+}
+
+export async function watchChat(id: number, live: ChatBroadcast, refresh: () => void): Promise<() => void> {
+    const [{ default: Echo }, { default: Pusher }] = await Promise.all([import('laravel-echo'), import('pusher-js')]);
+    const url = new URL(live.url);
+    const forceTLS = url.protocol === 'https:';
+    const echo = new Echo({
+        broadcaster: 'reverb',
+        Pusher,
+        key: live.key,
+        wsHost: url.hostname,
+        wsPort: Number(url.port || 80),
+        wssPort: Number(url.port || 443),
+        forceTLS,
+        enabledTransports: ['ws', 'wss'],
+        authEndpoint: '/broadcasting/auth',
+    });
+    echo.private(`chat.${id}`).listen('.reply.updated', refresh).subscribed(refresh);
+    return () => echo.disconnect();
 }
