@@ -47,8 +47,10 @@ type ModelRequest struct {
 }
 
 type Event struct {
-	Type string `json:"type"`
-	Text string `json:"text,omitempty"`
+	Type   string   `json:"type"`
+	Text   string   `json:"text,omitempty"`
+	Call   ToolCall `json:"-"`
+	Result string   `json:"-"`
 }
 
 type ModelHandler func(context.Context, ModelRequest) (Message, error)
@@ -130,9 +132,6 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 			}
 			return messages[start:], nil
 		}
-		if err := emit(Event{Type: "tool"}); err != nil {
-			return nil, err
-		}
 		if len(reply.ToolCalls) > remaining {
 			return nil, errors.New("agent: tool call limit exceeded")
 		}
@@ -142,6 +141,9 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 			}
 			seen[call.ID] = true
 			remaining--
+			if err := emit(Event{Type: "tool_started", Call: call}); err != nil {
+				return nil, err
+			}
 			result := "This tool is unavailable."
 			if run, ok := a.tools[call.Function.Name]; ok {
 				result, err = run(ctx, json.RawMessage(call.Function.Arguments))
@@ -153,6 +155,9 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 				}
 			}
 			messages = append(messages, Message{Role: "tool", Content: result, ToolCallID: call.ID})
+			if err := emit(Event{Type: "tool_finished", Call: call, Result: result}); err != nil {
+				return nil, err
+			}
 		}
 	}
 }

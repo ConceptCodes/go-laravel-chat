@@ -38,17 +38,9 @@ function CopyReply({ text }: { text: string }) {
     );
 }
 
-export function Transcript({
-    turns,
-    pending,
-    searching,
-    streaming,
-}: {
-    turns: Turn[];
-    pending: boolean;
-    searching: boolean;
-    streaming: boolean;
-}) {
+export function Transcript({ turns, pending, streaming }: { turns: Turn[]; pending: boolean; streaming: boolean }) {
+    const latestAssistant = streaming ? 'pending-assistant' : turns.findLast((turn) => turn.role === 'assistant')?.id;
+
     return (
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
             <MessageScroller className="min-h-0 flex-1">
@@ -61,6 +53,7 @@ export function Transcript({
                     >
                         {turns.map((turn) => {
                             const user = turn.role === 'user';
+                            const researching = streaming && !turn.text.trim();
                             return (
                                 <MessageScrollerItem key={turn.id} messageId={String(turn.id)}>
                                     <Message
@@ -76,16 +69,22 @@ export function Transcript({
                                             </MessageAvatar>
                                         )}
                                         <MessageContent className="min-w-0">
-                                            {turn.trace?.length ? <ResearchTrace steps={turn.trace} /> : null}
+                                            {turn.id === latestAssistant && turn.trace?.length ? (
+                                                <ResearchTrace
+                                                    key={researching ? 'researching' : 'answered'}
+                                                    steps={turn.trace}
+                                                    live={researching}
+                                                />
+                                            ) : null}
                                             {user ? (
                                                 <Bubble align="end" variant="tinted">
                                                     <BubbleContent className="text-sm leading-7 whitespace-pre-wrap">
                                                         {turn.text}
                                                     </BubbleContent>
                                                 </Bubble>
-                                            ) : (
+                                            ) : turn.text ? (
                                                 <AssistantMarkdown text={turn.text} />
-                                            )}
+                                            ) : null}
                                             {!user && turn.id !== 'pending-assistant' && <CopyReply text={turn.text} />}
                                         </MessageContent>
                                     </Message>
@@ -95,7 +94,7 @@ export function Transcript({
                         {pending && (
                             <MessageScrollerItem messageId="pending">
                                 <p className="pl-11 text-sm text-muted-foreground" role="status">
-                                    {searching ? 'Searching the web…' : 'Preparing reply…'}
+                                    Preparing reply…
                                 </p>
                             </MessageScrollerItem>
                         )}

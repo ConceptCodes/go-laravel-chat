@@ -2,14 +2,14 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"app/agent"
 	"app/models"
+	"app/services"
 	"app/services/chatstore"
-	"app/services/exa"
 	"app/services/openrouter"
 )
 
@@ -20,22 +20,10 @@ type conversation struct {
 }
 
 type turn struct {
-	ID    int           `json:"id"`
-	Role  string        `json:"role"`
-	Text  string        `json:"text"`
-	Trace []searchTrace `json:"trace,omitempty"`
-}
-
-type searchTrace struct {
-	ID      int      `json:"id"`
-	Query   string   `json:"query,omitempty"`
-	Failed  bool     `json:"failed,omitempty"`
-	Sources []source `json:"sources,omitempty"`
-}
-
-type source struct {
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	ID    int                     `json:"id"`
+	Role  string                  `json:"role"`
+	Text  string                  `json:"text"`
+	Trace []services.ResearchStep `json:"trace,omitempty"`
 }
 
 func Show(r *web.Request) *web.Response {
@@ -78,45 +66,36 @@ func loadConversation(ctx context.Context, id int64) (*conversation, error) {
 	}
 
 	active := &conversation{ID: id, Version: state.Version, Turns: []turn{}}
-	var trace []searchTrace
-	searches := make(map[string]string)
+	var trace, latestTrace []services.ResearchStep
+	latestAssistant := -1
+	calls := make(map[string]agent.ToolCall)
 	for i, message := range state.Messages {
 		switch message.Role {
 		case "user":
 			active.Turns = append(active.Turns, turn{ID: i, Role: "user", Text: message.Content})
 			trace = nil
-			clear(searches)
+			clear(calls)
 		case "assistant":
 			if len(message.ToolCalls) == 0 {
-				active.Turns = append(active.Turns, turn{ID: i, Role: "assistant", Text: message.Content, Trace: trace})
+				latestAssistant = len(active.Turns)
+				latestTrace = trace
+				active.Turns = append(active.Turns, turn{ID: i, Role: "assistant", Text: message.Content})
 				continue
 			}
 			for _, call := range message.ToolCalls {
-				if call.Function.Name != "web_search" {
-					continue
-				}
-				var args struct {
-					Query string `json:"query"`
-				}
-				if err := json.Unmarshal([]byte(call.Function.Arguments), &args); err != nil {
-					args.Query = ""
-				}
-				searches[call.ID] = args.Query
+				calls[call.ID] = call
 			}
 		case "tool":
-			query, ok := searches[message.ToolCallID]
-			if !ok {
-				continue
+			if call, ok := calls[message.ToolCallID]; ok {
+				if step := services.SearchStep(call, &message.Content); step != nil {
+					trace = append(trace, *step)
+				}
+				delete(calls, message.ToolCallID)
 			}
-			delete(searches, message.ToolCallID)
-			step := searchTrace{ID: i, Query: query}
-			var results []exa.Result
-			step.Failed = json.Unmarshal([]byte(message.Content), &results) != nil
-			for _, result := range results {
-				step.Sources = append(step.Sources, source{Title: result.Title, URL: result.URL})
-			}
-			trace = append(trace, step)
 		}
+	}
+	if latestAssistant >= 0 {
+		active.Turns[latestAssistant].Trace = latestTrace
 	}
 	return active, nil
 }

@@ -42,3 +42,44 @@ func researchAgent(model *openrouter.Client, search *exa.Client) *agent.Agent {
 		}},
 	})
 }
+
+type ResearchStep struct {
+	ID      string           `json:"id"`
+	Query   string           `json:"query,omitempty"`
+	Status  string           `json:"status"`
+	Sources []ResearchSource `json:"sources,omitempty"`
+}
+
+type ResearchSource struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+func SearchStep(call agent.ToolCall, result *string) *ResearchStep {
+	if call.Function.Name != "web_search" {
+		return nil
+	}
+
+	step := &ResearchStep{ID: call.ID, Status: "running"}
+	var input struct {
+		Query string `json:"query"`
+	}
+	if err := json.Unmarshal([]byte(call.Function.Arguments), &input); err == nil && len(input.Query) <= 512 {
+		step.Query = input.Query
+	}
+	if result == nil {
+		return step
+	}
+
+	var results []exa.Result
+	if err := json.Unmarshal([]byte(*result), &results); err != nil {
+		step.Status = "failed"
+		return step
+	}
+
+	step.Status = "completed"
+	for _, result := range results {
+		step.Sources = append(step.Sources, ResearchSource{Title: result.Title, URL: result.URL})
+	}
+	return step
+}

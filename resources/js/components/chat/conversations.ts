@@ -6,9 +6,9 @@ export interface Turn {
 }
 
 export interface SearchTrace {
-    id: number;
+    id: string;
     query?: string;
-    failed?: boolean;
+    status: 'running' | 'completed' | 'failed';
     sources?: { title: string; url: string }[];
 }
 

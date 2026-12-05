@@ -1,6 +1,9 @@
+import type { SearchTrace } from './conversations';
+
 type ChatEvent =
     | { type: 'start' | 'tool' }
     | { type: 'text' | 'error'; text: string }
+    | { type: 'trace'; step: SearchTrace }
     | { type: 'done'; chatId: number };
 
 interface ChatInput {

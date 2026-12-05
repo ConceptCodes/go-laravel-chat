@@ -80,7 +80,28 @@ func Store(r *web.Request) *web.Response {
 			if err := encoder.Encode(agent.Event{Type: "start"}); err != nil {
 				return err
 			}
-			id, err := run(func(event agent.Event) error { return encoder.Encode(event) })
+			id, err := run(func(event agent.Event) error {
+				var result *string
+				switch event.Type {
+				case "tool_started":
+				case "tool_finished":
+					result = &event.Result
+				default:
+					return encoder.Encode(event)
+				}
+
+				step := services.SearchStep(event.Call, result)
+				if step == nil {
+					if event.Type == "tool_started" {
+						return encoder.Encode(agent.Event{Type: "tool"})
+					}
+					return nil
+				}
+				return encoder.Encode(struct {
+					Type string                 `json:"type"`
+					Step *services.ResearchStep `json:"step"`
+				}{Type: "trace", Step: step})
+			})
 			if err != nil {
 				if r.Err() != nil {
 					return r.Err()

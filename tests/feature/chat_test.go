@@ -68,9 +68,12 @@ func TestChatCheckpointsToolResultsAndQueuesFirstMessageTitle(t *testing.T) {
 	client.From("/chat").Post("/chat/messages", url.Values{
 		"message": {"Find the documentation"}, "model": {"openrouter/auto"},
 	}).AssertRedirectBackWithErrors("model")
-	client.From("/chat").Post("/chat/messages", url.Values{
-		"message": {"Find the documentation"}, "model": {string(openrouter.DefaultModel)},
-	}).AssertInertia("Chat").AssertSee("I found official documentation.")
+	client.PostJSON("/chat/messages", map[string]any{
+		"message": "Find the documentation", "model": openrouter.DefaultModel,
+	}).AssertOK().
+		AssertSee(`"type":"trace","step":{"id":"call-1","query":"documentation","status":"running"}`).
+		AssertSee(`"type":"trace","step":{"id":"call-1","query":"documentation","status":"completed","sources":`).
+		AssertSee("I found official documentation.")
 
 	ctx := client.Context()
 	chats, err := chatstore.List(ctx, user.ID)
@@ -99,7 +102,7 @@ func TestChatCheckpointsToolResultsAndQueuesFirstMessageTitle(t *testing.T) {
 		AssertSee(`"type":"text","text":"The previous search "`).
 		AssertSee(`"type":"text","text":"found one source."`).
 		AssertSee(`"type":"done"`)
-	client.Get(path).AssertSee("The previous search found one source.")
+	client.Get(path).AssertSee("The previous search found one source.").AssertDontSee("Official docs")
 	client.From(path).Post("/chat/messages", followUp).AssertRedirectBackWithErrors("message")
 	queued.AssertPushedTimes[jobs.GenerateChatTitle](1)
 

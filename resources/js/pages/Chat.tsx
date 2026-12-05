@@ -16,7 +16,13 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { Brand } from '@/components/chat/Brand';
-import { ideas, type ActiveConversation, type Conversation, type Turn } from '@/components/chat/conversations';
+import {
+    ideas,
+    type ActiveConversation,
+    type Conversation,
+    type SearchTrace,
+    type Turn,
+} from '@/components/chat/conversations';
 import { streamChat } from '@/components/chat/stream';
 import { Transcript } from '@/components/chat/Transcript';
 import { Button } from '@/components/ui/button';
@@ -83,7 +89,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     const [pendingMessage, setPendingMessage] = useState('');
     const pending = Boolean(pendingMessage);
     const [partial, setPartial] = useState('');
-    const [searching, setSearching] = useState(false);
+    const [trace, setTrace] = useState<SearchTrace[]>([]);
     const request = useRef<AbortController | null>(null);
     const [requestError, setRequestError] = useState('');
     const [commandsOpen, setCommandsOpen] = useState(false);
@@ -102,8 +108,8 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     const displayedTurns: Turn[] = pending
         ? [...turns, { id: 'pending-user', role: 'user', text: pendingMessage }]
         : turns;
-    if (pending && partial) {
-        displayedTurns.push({ id: 'pending-assistant', role: 'assistant', text: partial });
+    if (pending && (partial || trace.length)) {
+        displayedTurns.push({ id: 'pending-assistant', role: 'assistant', text: partial, trace });
     }
 
     useEffect(() => () => request.current?.abort(), []);
@@ -158,7 +164,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
         request.current = controller;
         setRequestError('');
         setPartial('');
-        setSearching(false);
+        setTrace([]);
         setPendingMessage(text);
         setDraft('');
         try {
@@ -168,9 +174,15 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                 (event) => {
                     if (event.type === 'tool') {
                         setPartial('');
-                        setSearching(true);
+                    } else if (event.type === 'trace') {
+                        const { step } = event;
+                        if (step.status === 'running') setPartial('');
+                        setTrace((current) =>
+                            current.some((item) => item.id === step.id)
+                                ? current.map((item) => (item.id === step.id ? step : item))
+                                : [...current, step],
+                        );
                     } else if (event.type === 'text') {
-                        setSearching(false);
                         setPartial((current) => current + event.text);
                     }
                 },
@@ -197,6 +209,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
             request.current = null;
             setPendingMessage('');
             setPartial('');
+            setTrace([]);
         }
     }
 
@@ -284,8 +297,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                         <Transcript
                             key={activeId ?? 'new'}
                             turns={displayedTurns}
-                            pending={pending && !partial}
-                            searching={searching}
+                            pending={pending && !partial && !trace.length}
                             streaming={pending}
                         />
                     </>
