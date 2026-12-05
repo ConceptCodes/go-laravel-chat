@@ -7,6 +7,7 @@ import {
     Compass,
     LogOut,
     MessageSquare,
+    Moon,
     Orbit,
     PencilLine,
     Plus,
@@ -23,6 +24,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
     DropdownMenu,
+    DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuGroup,
     DropdownMenuItem,
@@ -49,9 +51,11 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useDarkMode } from '@/hooks/use-dark-mode';
 
 interface Props {
     email: string;
+    enterToSend: boolean;
 }
 
 const ideaIcons = [PencilLine, Compass, BookOpen];
@@ -68,15 +72,16 @@ export default function Chat(props: Props) {
     );
 }
 
-function Workspace({ email }: Props) {
+function Workspace({ email, enterToSend }: Props) {
     const { setOpenMobile } = useSidebar();
+    const { dark, setDarkMode } = useDarkMode();
     const [conversations, setConversations] = useState(examples);
     const [activeId, setActiveId] = useState<string>();
     const [draft, setDraft] = useState('');
     const [commandsOpen, setCommandsOpen] = useState(false);
     const [model, setModel] = useState<Model>('Balanced');
     const [settingsOpen, setSettingsOpen] = useState(false);
-    const [enterToSend, setEnterToSend] = useState(true);
+    const settings = useForm({ enter_to_send: enterToSend });
     const [pendingIds, setPendingIds] = useState<string[]>([]);
     const timers = useRef(new Map<string, number>());
     const composer = useRef<HTMLTextAreaElement>(null);
@@ -209,11 +214,16 @@ function Workspace({ email }: Props) {
                                 <DropdownMenuItem
                                     onClick={() => {
                                         setOpenMobile(false);
+                                        settings.setData('enter_to_send', enterToSend);
+                                        settings.clearErrors();
                                         setSettingsOpen(true);
                                     }}
                                 >
                                     <Settings /> Settings
                                 </DropdownMenuItem>
+                                <DropdownMenuCheckboxItem checked={dark} onCheckedChange={setDarkMode}>
+                                    <Moon /> Dark mode
+                                </DropdownMenuCheckboxItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem disabled={logout.processing} onClick={() => logout.post('/logout')}>
                                     <LogOut /> {logout.processing ? 'Signing out…' : 'Sign out'}
@@ -416,23 +426,51 @@ function Workspace({ email }: Props) {
             <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
                 <DialogContent className="signal-theme">
                     <DialogHeader>
-                        <DialogTitle>Settings</DialogTitle>
-                        <DialogDescription>Adjust how you compose messages for this session.</DialogDescription>
+                        <DialogTitle id="chat-settings-title">Settings</DialogTitle>
+                        <DialogDescription>These preferences are saved to your account.</DialogDescription>
                     </DialogHeader>
-                    <label className="flex items-start gap-3 rounded-lg border p-4">
-                        <input
-                            type="checkbox"
-                            checked={enterToSend}
-                            onChange={(event) => setEnterToSend(event.target.checked)}
-                            className="mt-1 size-4 accent-primary"
-                        />
-                        <span>
-                            <span className="block text-sm font-medium">Send with Enter</span>
-                            <span className="block text-sm text-muted-foreground">
-                                Shift + Enter always starts a new line. Use the send button at any time.
+                    <form
+                        aria-labelledby="chat-settings-title"
+                        className="grid gap-4"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (settings.processing) return;
+                            settings.put('/chat/settings', {
+                                preserveScroll: true,
+                                onSuccess: () => setSettingsOpen(false),
+                            });
+                        }}
+                    >
+                        <label className="flex items-start gap-3 rounded-lg border p-4">
+                            <input
+                                type="checkbox"
+                                name="enter_to_send"
+                                checked={settings.data.enter_to_send}
+                                disabled={settings.processing}
+                                aria-describedby="enter-to-send-help"
+                                aria-invalid={Boolean(settings.errors.enter_to_send)}
+                                onChange={(event) => {
+                                    settings.setData('enter_to_send', event.target.checked);
+                                    settings.clearErrors('enter_to_send');
+                                }}
+                                className="mt-1 size-4 accent-primary"
+                            />
+                            <span>
+                                <span className="block text-sm font-medium">Send with Enter</span>
+                                <span id="enter-to-send-help" className="block text-sm text-muted-foreground">
+                                    Shift + Enter always starts a new line. Use the send button at any time.
+                                </span>
                             </span>
-                        </span>
-                    </label>
+                        </label>
+                        {settings.errors.enter_to_send && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {settings.errors.enter_to_send}
+                            </p>
+                        )}
+                        <Button type="submit" className="justify-self-end" disabled={settings.processing}>
+                            {settings.processing ? 'Saving…' : 'Save changes'}
+                        </Button>
+                    </form>
                 </DialogContent>
             </Dialog>
         </>

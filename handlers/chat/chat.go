@@ -13,6 +13,7 @@ func Show(r *web.Request) *web.Response {
 	inertia.EncryptHistory(r)
 
 	return inertia.Render("Chat", inertia.Props{
-		"email": user.Email,
+		"email":       user.Email,
+		"enterToSend": user.EnterToSend,
 	}).WithHeader("Cache-Control", "no-store")
 }

@@ -3,6 +3,26 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
+        <script nonce="{{cspNonce}}">
+            (() => {
+                const applyTheme = (theme) => {
+                    if (theme === 'dark' || theme === 'light') {
+                        document.documentElement.dataset.theme = theme;
+                    } else {
+                        delete document.documentElement.dataset.theme;
+                    }
+                };
+                try {
+                    applyTheme(localStorage.getItem('signal-theme'));
+                } catch {
+                    // The system theme also works when browser storage is blocked.
+                }
+                window.addEventListener('storage', (event) => {
+                    if (event.key === 'signal-theme' || event.key === null) applyTheme(event.newValue);
+                });
+            })();
+        </script>
         <link rel="icon" href="/favicon.ico">
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i">

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/chat"
+	"app/handlers/chatsettings"
 	"app/handlers/sessions"
 	"app/handlers/welcome"
 )
@@ -25,6 +26,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/chat", chat.Show).Name("dashboard")
+		route.Put("/chat/settings", chatsettings.Update)
 		route.Post("/logout", sessions.Destroy)
 	})
 
