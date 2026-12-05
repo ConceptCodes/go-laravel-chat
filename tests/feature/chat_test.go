@@ -110,3 +110,41 @@ func TestChatCheckpointsToolResultsAndQueuesFirstMessageTitle(t *testing.T) {
 	client.ActingAs(&other).Get(path).AssertNotFound()
 	client.ActingAs(&other).Post("/chat/messages", followUp).AssertNotFound()
 }
+
+func TestChatOwnerCanRenameAndDeleteWithConfirmation(t *testing.T) {
+	client := tests.New(t)
+	owner := client.Create(factories.User)
+	other := client.Create(factories.User)
+	id, err := chatstore.Create(client.Context(), owner.ID, "Pending title", []agent.Message{
+		{Role: "user", Content: "Research Postgres"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/chat/" + strconv.FormatInt(id, 10)
+
+	client.Patch(path, url.Values{"title": {"Unauthorized"}}).AssertRedirect("/login")
+	client.Delete(path).AssertRedirect("/login")
+	client.ActingAs(&other).Patch(path, url.Values{"title": {"Other user's title"}}).AssertNotFound()
+	client.ActingAs(&other).DeleteJSON(path, map[string]string{"confirmation": "delete"}).AssertNotFound()
+
+	client.From("/login").Post("/login", url.Values{
+		"email": {owner.Email}, "password": {"password"},
+	}).AssertAuthenticatedAs(&owner)
+
+	client.From(path).Patch(path, nil).AssertRedirectBackWithErrors("title")
+	client.Patch(path, url.Values{"title": {"  Postgres research  "}}).AssertRedirect(path).AssertSee("Postgres research")
+	if err := chatstore.FinishTitle(client.Context(), id, "Late generated title"); err != nil {
+		t.Fatal(err)
+	}
+	client.Get(path).AssertSee("Postgres research").AssertDontSee("Late generated title")
+
+	client.From(path).Delete(path).AssertRedirectBackWithErrors("confirmation")
+	client.DeleteJSON(path, map[string]string{"confirmation": "Delete"}).AssertUnprocessable()
+	client.Get(path).AssertOK()
+
+	client.DeleteJSON(path, map[string]string{"confirmation": "delete"}).AssertRedirect("/chat")
+	client.Get(path).AssertNotFound()
+	client.Get("/chat").AssertDontSee("Postgres research")
+	client.AssertDatabaseMissing("chat_checkpoints", map[string]any{"chat_id": id})
+}

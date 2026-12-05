@@ -28,6 +28,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/chat", chat.Show).Name("dashboard")
 		route.Get("/chat/{chat}", chat.Show).Name("chat.show")
+		route.Patch("/chat/{chat}", chat.Update)
+		route.Delete("/chat/{chat}", chat.Destroy)
 		route.Post("/chat/messages", chatmessages.Store).
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("chat.messages"))
 		route.Put("/chat/settings", chatsettings.Update)

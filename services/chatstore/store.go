@@ -82,7 +82,15 @@ func Save(ctx context.Context, chatID int64, state Checkpoint) error {
 		return err
 	}
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		affected, err := db.Table("chat_checkpoints").WhereEq("chat_id", chatID).WhereEq("version", state.Version).
+		// Update the chat first to keep lock order consistent with cascading deletion.
+		affected, err := db.Table("chats").WhereEq("id", chatID).Update(ctx, db.Values{"updated_at": date.Now(ctx)})
+		if err != nil {
+			return err
+		}
+		if affected != 1 {
+			return ErrChanged
+		}
+		affected, err = db.Table("chat_checkpoints").WhereEq("chat_id", chatID).WhereEq("version", state.Version).
 			Update(ctx, db.Values{"version": state.Version + 1, "messages": string(payload)})
 		if err != nil {
 			return err
@@ -90,8 +98,7 @@ func Save(ctx context.Context, chatID int64, state Checkpoint) error {
 		if affected != 1 {
 			return ErrChanged
 		}
-		_, err = db.Table("chats").WhereEq("id", chatID).Update(ctx, db.Values{"updated_at": date.Now(ctx)})
-		return err
+		return nil
 	})
 }
 
@@ -102,4 +109,15 @@ func FinishTitle(ctx context.Context, chatID int64, title string) error {
 	}
 	_, err := db.Table("chats").WhereEq("id", chatID).WhereEq("title_pending", true).Update(ctx, fields)
 	return err
+}
+
+func Rename(ctx context.Context, userID, chatID int64, title string) (bool, error) {
+	affected, err := db.Table("chats").WhereEq("user_id", userID).WhereEq("id", chatID).
+		Update(ctx, db.Values{"title": title, "title_pending": false})
+	return affected > 0, err
+}
+
+func Delete(ctx context.Context, userID, chatID int64) (bool, error) {
+	affected, err := db.Table("chats").WhereEq("user_id", userID).WhereEq("id", chatID).Delete(ctx)
+	return affected > 0, err
 }

@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { Brand } from '@/components/chat/Brand';
+import { ConversationActions } from '@/components/chat/ConversationActions';
 import {
     ideas,
     type ActiveConversation,
@@ -289,6 +290,9 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                 <header className="flex min-h-15 shrink-0 items-center gap-3 border-b px-4 sm:px-7">
                     <SidebarTrigger className="size-9" />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{title ?? 'New conversation'}</span>
+                    {activeId !== undefined && title !== undefined && (
+                        <ConversationActions key={activeId} id={activeId} title={title} disabled={pending} />
+                    )}
                 </header>
 
                 {active || pending ? (
