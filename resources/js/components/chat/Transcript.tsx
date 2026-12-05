@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Button } from '@/components/ui/button';
-import { Message, MessageAvatar, MessageContent, MessageHeader } from '@/components/ui/message';
+import { Message, MessageAvatar, MessageContent } from '@/components/ui/message';
 import {
     MessageScroller,
     MessageScrollerButton,
@@ -63,7 +63,11 @@ export function Transcript({
                             const user = turn.role === 'user';
                             return (
                                 <MessageScrollerItem key={turn.id} messageId={String(turn.id)}>
-                                    <Message align={user ? 'end' : 'start'}>
+                                    <Message
+                                        align={user ? 'end' : 'start'}
+                                        role="group"
+                                        aria-label={user ? 'Your message' : 'Signal reply'}
+                                    >
                                         {!user && (
                                             <MessageAvatar>
                                                 <span className="grid size-8 place-items-center rounded-xl bg-accent text-accent-foreground">
@@ -72,7 +76,6 @@ export function Transcript({
                                             </MessageAvatar>
                                         )}
                                         <MessageContent className="min-w-0">
-                                            <MessageHeader>{user ? 'You' : 'Signal'}</MessageHeader>
                                             {turn.trace?.length ? <ResearchTrace steps={turn.trace} /> : null}
                                             {user ? (
                                                 <Bubble align="end" variant="tinted">

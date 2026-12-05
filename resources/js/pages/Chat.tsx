@@ -80,7 +80,8 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     const { setOpenMobile } = useSidebar();
     const { dark, setDarkMode } = useDarkMode();
     const [draft, setDraft] = useState('');
-    const [pending, setPending] = useState(false);
+    const [pendingMessage, setPendingMessage] = useState('');
+    const pending = Boolean(pendingMessage);
     const [partial, setPartial] = useState('');
     const [searching, setSearching] = useState(false);
     const request = useRef<AbortController | null>(null);
@@ -99,7 +100,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
     const error = requestError;
     const turns: Turn[] = active?.turns ?? [];
     const displayedTurns: Turn[] = pending
-        ? [...turns, { id: 'pending-user', role: 'user', text: draft.trim() }]
+        ? [...turns, { id: 'pending-user', role: 'user', text: pendingMessage }]
         : turns;
     if (pending && partial) {
         displayedTurns.push({ id: 'pending-assistant', role: 'assistant', text: partial });
@@ -158,7 +159,8 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
         setRequestError('');
         setPartial('');
         setSearching(false);
-        setPending(true);
+        setPendingMessage(text);
+        setDraft('');
         try {
             const id = await streamChat(
                 { message: text, model, chat_id: activeId ?? 0, version: active?.version ?? 0 },
@@ -181,19 +183,19 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                         preserveState: true,
                         preserveScroll: true,
                         replace: activeId === id,
-                        onSuccess: () => setDraft(''),
                         onFinish: () => resolve(),
                     },
                 );
             });
         } catch (err) {
             if (!controller.signal.aborted) {
+                setDraft(draft);
                 setRequestError(err instanceof Error ? err.message : 'Could not send the message. Try again.');
                 window.requestAnimationFrame(() => composer.current?.focus());
             }
         } finally {
             request.current = null;
-            setPending(false);
+            setPendingMessage('');
             setPartial('');
         }
     }
