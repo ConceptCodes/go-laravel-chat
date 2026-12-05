@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { toast } from '@/components/ui/toast';
 
 export function SidebarConversation({
     id,
@@ -97,7 +98,10 @@ export function SidebarConversation({
                             deletion.delete(path, {
                                 preserveState: active ? 'errors' : true,
                                 preserveScroll: true,
-                                onSuccess: () => setConfirmingDelete(false),
+                                onSuccess: () => {
+                                    setConfirmingDelete(false);
+                                    toast.add({ title: 'Conversation deleted', type: 'success' });
+                                },
                             });
                         }}
                     >

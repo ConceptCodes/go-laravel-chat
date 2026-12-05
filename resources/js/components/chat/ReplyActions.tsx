@@ -2,6 +2,7 @@ import { Check, Copy, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useState } from 'react';
 
 import { MessageAction, MessageActions } from '@/components/ui/message';
+import { toast } from '@/components/ui/toast';
 
 import type { Feedback } from './conversations';
 import { rateReply } from './stream';
@@ -29,7 +30,12 @@ export function ReplyActions({
             setCopied(true);
             setStatus('Reply copied');
         } catch {
-            setStatus('Couldn’t copy. Select the reply to copy it.');
+            toast.add({
+                title: 'Couldn’t copy reply',
+                description: 'Select the reply to copy it manually.',
+                type: 'error',
+                timeout: 0,
+            });
         }
     }
 

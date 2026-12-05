@@ -51,6 +51,7 @@ import {
     SidebarTrigger,
     useSidebar,
 } from '@/components/ui/sidebar';
+import { toast } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useDarkMode } from '@/hooks/use-dark-mode';
 
@@ -556,7 +557,10 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                             if (settings.processing) return;
                             settings.put('/chat/settings', {
                                 preserveScroll: true,
-                                onSuccess: () => setSettingsOpen(false),
+                                onSuccess: () => {
+                                    setSettingsOpen(false);
+                                    toast.add({ title: 'Settings saved', type: 'success' });
+                                },
                             });
                         }}
                     >
