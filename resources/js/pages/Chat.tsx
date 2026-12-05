@@ -16,7 +16,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { Brand } from '@/components/chat/Brand';
-import { ConversationActions } from '@/components/chat/ConversationActions';
+import { ConversationTitle } from '@/components/chat/ConversationTitle';
+import { SidebarConversation } from '@/components/chat/SidebarConversation';
 import {
     ideas,
     type ActiveConversation,
@@ -51,8 +52,6 @@ import {
     SidebarHeader,
     SidebarInset,
     SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
     SidebarProvider,
     SidebarTrigger,
     useSidebar,
@@ -229,18 +228,14 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                         <SidebarGroupLabel>Conversations</SidebarGroupLabel>
                         <SidebarMenu>
                             {conversations.map((conversation) => (
-                                <SidebarMenuItem key={conversation.id}>
-                                    <SidebarMenuButton
-                                        disabled={pending}
-                                        isActive={conversation.id === activeId}
-                                        aria-current={conversation.id === activeId ? 'true' : undefined}
-                                        className="h-10"
-                                        onClick={() => openConversation(conversation)}
-                                    >
-                                        <MessageSquare aria-hidden="true" />
-                                        <span>{conversation.title}</span>
-                                    </SidebarMenuButton>
-                                </SidebarMenuItem>
+                                <SidebarConversation
+                                    key={conversation.id}
+                                    id={conversation.id}
+                                    title={conversation.title}
+                                    activeId={activeId}
+                                    disabled={pending}
+                                    onOpen={() => openConversation(conversation)}
+                                />
                             ))}
                         </SidebarMenu>
                     </SidebarGroup>
@@ -289,9 +284,10 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
             <SidebarInset className="h-dvh min-w-0 bg-background">
                 <header className="flex min-h-15 shrink-0 items-center gap-3 border-b px-4 sm:px-7">
                     <SidebarTrigger className="size-9" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{title ?? 'New conversation'}</span>
-                    {activeId !== undefined && title !== undefined && (
-                        <ConversationActions key={activeId} id={activeId} title={title} disabled={pending} />
+                    {activeId !== undefined && title !== undefined ? (
+                        <ConversationTitle key={activeId} id={activeId} title={title} disabled={pending} />
+                    ) : (
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">New conversation</span>
                     )}
                 </header>
 

@@ -1,9 +1,9 @@
-import { Check, Copy, Orbit } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Button } from '@/components/ui/button';
-import { Message, MessageAvatar, MessageContent } from '@/components/ui/message';
+import { Message, MessageContent } from '@/components/ui/message';
 import {
     MessageScroller,
     MessageScrollerButton,
@@ -61,13 +61,6 @@ export function Transcript({ turns, pending, streaming }: { turns: Turn[]; pendi
                                         role="group"
                                         aria-label={user ? 'Your message' : 'Signal reply'}
                                     >
-                                        {!user && (
-                                            <MessageAvatar>
-                                                <span className="grid size-8 place-items-center rounded-xl bg-accent text-accent-foreground">
-                                                    <Orbit className="size-4" />
-                                                </span>
-                                            </MessageAvatar>
-                                        )}
                                         <MessageContent className="min-w-0">
                                             {turn.id === latestAssistant && turn.trace?.length ? (
                                                 <ResearchTrace
@@ -93,7 +86,7 @@ export function Transcript({ turns, pending, streaming }: { turns: Turn[]; pendi
                         })}
                         {pending && (
                             <MessageScrollerItem messageId="pending">
-                                <p className="pl-11 text-sm text-muted-foreground" role="status">
+                                <p className="text-sm text-muted-foreground" role="status">
                                     Preparing reply…
                                 </p>
                             </MessageScrollerItem>

@@ -41,6 +41,7 @@ func Update(r *web.Request) *web.Response {
 
 type deleteInput struct {
 	Confirmation string `json:"confirmation"`
+	ReturnChatID int64  `json:"return_chat_id"`
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -62,6 +63,16 @@ func Destroy(r *web.Request) *web.Response {
 	}
 	if !deleted {
 		return web.Abort(http.StatusNotFound)
+	}
+	if input.ReturnChatID == id {
+		return redirectToConversation(0)
+	}
+	return redirectToConversation(input.ReturnChatID)
+}
+
+func redirectToConversation(id int64) *web.Response {
+	if id > 0 {
+		return web.RedirectRoute("chat.show", "chat", id)
 	}
 	return web.RedirectRoute("dashboard")
 }

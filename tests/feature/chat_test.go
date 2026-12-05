@@ -143,8 +143,14 @@ func TestChatOwnerCanRenameAndDeleteWithConfirmation(t *testing.T) {
 	client.DeleteJSON(path, map[string]string{"confirmation": "Delete"}).AssertUnprocessable()
 	client.Get(path).AssertOK()
 
-	client.DeleteJSON(path, map[string]string{"confirmation": "delete"}).AssertRedirect("/chat")
+	openID, err := chatstore.Create(client.Context(), owner.ID, "Open conversation", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	openPath := "/chat/" + strconv.FormatInt(openID, 10)
+	client.DeleteJSON(path, map[string]any{"confirmation": "delete", "return_chat_id": openID}).
+		AssertRedirect(openPath).AssertDontSee("Postgres research")
 	client.Get(path).AssertNotFound()
-	client.Get("/chat").AssertDontSee("Postgres research")
+	client.Get(openPath).AssertOK()
 	client.AssertDatabaseMissing("chat_checkpoints", map[string]any{"chat_id": id})
 }
