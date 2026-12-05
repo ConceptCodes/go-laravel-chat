@@ -1,0 +1,48 @@
+name: Container security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 7 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Build and scan production image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build production image
+        run: docker build --file infra/Dockerfile --tag signal:ci .
+
+      - name: Scan production image
+        run: |
+          docker save --output "$RUNNER_TEMP/signal-image.tar" signal:ci
+          docker run --rm \
+            --mount "type=bind,source=$RUNNER_TEMP/signal-image.tar,target=/image.tar,readonly" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --severity HIGH,CRITICAL \
+            --exit-code 1 --no-progress
+
+  go-vulnerabilities:
+    name: Check reachable Go vulnerabilities
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

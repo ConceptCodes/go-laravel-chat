@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+.agents
+node_modules
+app
+public/build
+public/hot
+bootstrap/ssr
+storage

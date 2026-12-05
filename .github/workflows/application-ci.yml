@@ -1,0 +1,64 @@
+name: Application CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_USER: signal
+          POSTGRES_PASSWORD: signal_test
+          POSTGRES_DB: signal_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U signal -d signal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: testing
+      APP_URL: http://127.0.0.1:8010
+      BCRYPT_ROUNDS: '4'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.23.0'
+          cache: npm
+      - name: Configure the test environment
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgres://signal:signal_test@127.0.0.1:$POSTGRES_PORT/signal_ci?sslmode=disable" >> "$GITHUB_ENV"
+      - name: Run Go checks
+        run: |
+          go vet ./...
+          go test ./...
+          go run . migrate --force
+      - name: Build and type-check the frontend
+        run: |
+          npm ci
+          npm run types:check
+          npm run build
+      - name: Test the chat in Chromium
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npx --no-install playwright test
