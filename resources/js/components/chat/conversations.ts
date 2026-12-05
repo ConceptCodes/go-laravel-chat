@@ -3,6 +3,7 @@ export interface Turn {
     role: 'user' | 'assistant';
     text: string;
     trace?: SearchTrace[];
+    followUps?: string[];
 }
 
 export interface SearchTrace {

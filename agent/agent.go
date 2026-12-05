@@ -15,6 +15,7 @@ type Message struct {
 	Content    string     `json:"content"`
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
+	FollowUps  []string   `json:"followUps,omitempty"`
 }
 
 type ToolCall struct {
@@ -37,6 +38,7 @@ type Definition struct {
 type Tool struct {
 	Definition Definition
 	Run        ToolHandler
+	TurnOnly   bool
 }
 
 type ModelRequest struct {
@@ -73,6 +75,7 @@ type Agent struct {
 	systemPrompt string
 	tools        map[string]ToolHandler
 	definitions  []Definition
+	turnOnly     map[string]bool
 }
 
 func New(config Config) *Agent {
@@ -83,7 +86,10 @@ func New(config Config) *Agent {
 		}
 	}
 
-	a := &Agent{model: model, systemPrompt: config.SystemPrompt, tools: make(map[string]ToolHandler)}
+	a := &Agent{
+		model: model, systemPrompt: config.SystemPrompt,
+		tools: make(map[string]ToolHandler), turnOnly: make(map[string]bool),
+	}
 	for _, tool := range config.Tools {
 		run := tool.Run
 		for _, middleware := range slices.Backward(config.Middleware) {
@@ -93,11 +99,13 @@ func New(config Config) *Agent {
 		}
 		a.tools[tool.Definition.Name] = run
 		a.definitions = append(a.definitions, tool.Definition)
+		a.turnOnly[tool.Definition.Name] = tool.TurnOnly
 	}
 	return a
 }
 
-// Run returns the new messages for this turn, including the user message.
+// Run returns the new conversation history for this turn, including the user message.
+// Turn-only tool exchanges are available to the model during the run.
 func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt string, emit func(Event) error) ([]Message, error) {
 	messages := []Message{{Role: "system", Content: a.systemPrompt}}
 	messages = append(messages, recentHistory(history)...)
@@ -105,6 +113,7 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 	messages = append(messages, Message{Role: "user", Content: prompt})
 	remaining := maxToolCalls
 	seen := make(map[string]bool)
+	turnOnlyCalls := make(map[string]bool)
 
 	for {
 		if err := ctx.Err(); err != nil {
@@ -130,7 +139,7 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 					return nil, err
 				}
 			}
-			return messages[start:], nil
+			return persistableTurn(messages[start:], turnOnlyCalls), nil
 		}
 		if len(reply.ToolCalls) > remaining {
 			return nil, errors.New("agent: tool call limit exceeded")
@@ -140,6 +149,9 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 				return nil, errors.New("agent: invalid tool call")
 			}
 			seen[call.ID] = true
+			if a.turnOnly[call.Function.Name] {
+				turnOnlyCalls[call.ID] = true
+			}
 			remaining--
 			if err := emit(Event{Type: "tool_started", Call: call}); err != nil {
 				return nil, err
@@ -162,6 +174,30 @@ func (a *Agent) Run(ctx context.Context, model string, history []Message, prompt
 	}
 }
 
+func persistableTurn(messages []Message, turnOnlyCalls map[string]bool) []Message {
+	if len(turnOnlyCalls) == 0 {
+		return messages
+	}
+
+	turn := make([]Message, 0, len(messages))
+	for _, message := range messages {
+		if message.Role == "tool" && turnOnlyCalls[message.ToolCallID] {
+			continue
+		}
+		if len(message.ToolCalls) > 0 {
+			// A provider can batch turn-only and persistent calls in the same reply.
+			message.ToolCalls = slices.DeleteFunc(slices.Clone(message.ToolCalls), func(call ToolCall) bool {
+				return turnOnlyCalls[call.ID]
+			})
+			if len(message.ToolCalls) == 0 {
+				continue
+			}
+		}
+		turn = append(turn, message)
+	}
+	return turn
+}
+
 func recentHistory(history []Message) []Message {
 	// Keep whole turns together so each tool result still has its initiating call.
 	const maxHistoryBytes = 96 << 10
@@ -178,5 +214,9 @@ func recentHistory(history []Message) []Message {
 			start = i
 		}
 	}
-	return history[start:]
+	messages := slices.Clone(history[start:])
+	for i := range messages {
+		messages[i].FollowUps = nil
+	}
+	return messages
 }

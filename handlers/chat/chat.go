@@ -23,10 +23,11 @@ type conversation struct {
 }
 
 type turn struct {
-	ID    int                     `json:"id"`
-	Role  string                  `json:"role"`
-	Text  string                  `json:"text"`
-	Trace []services.ResearchStep `json:"trace,omitempty"`
+	ID        int                     `json:"id"`
+	Role      string                  `json:"role"`
+	Text      string                  `json:"text"`
+	Trace     []services.ResearchStep `json:"trace,omitempty"`
+	FollowUps []string                `json:"followUps,omitempty"`
 }
 
 func Show(r *web.Request) *web.Response {
@@ -92,7 +93,9 @@ func loadConversation(ctx context.Context, id int64) (*conversation, error) {
 			if len(message.ToolCalls) == 0 {
 				latestAssistant = len(active.Turns)
 				latestTrace = trace
-				active.Turns = append(active.Turns, turn{ID: i, Role: "assistant", Text: message.Content})
+				active.Turns = append(active.Turns, turn{
+					ID: i, Role: "assistant", Text: message.Content, FollowUps: message.FollowUps,
+				})
 				continue
 			}
 			for _, call := range message.ToolCalls {

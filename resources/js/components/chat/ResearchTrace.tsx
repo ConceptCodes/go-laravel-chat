@@ -1,5 +1,7 @@
 import { Search } from 'lucide-react';
 
+import { Badge } from '@/components/ui/badge';
+
 import {
     Trace,
     TraceCollapsible,
@@ -50,20 +52,19 @@ export function ResearchTrace({ steps, live }: { steps: SearchTrace[]; live: boo
                                 </TraceLine>
                                 {step.query && <p>{step.query}</p>}
                                 {count > 0 && (
-                                    <ul aria-label="Sources found" className="mt-1 grid gap-1">
+                                    <ul aria-label="Sources found" className="mt-1 flex flex-wrap gap-1.5">
                                         {step.sources?.map((source, index) => {
                                             const href = safeWebURL(source.url);
                                             if (!href) return null;
                                             return (
-                                                <li key={`${index}-${href}`}>
-                                                    <a
-                                                        className="text-primary underline underline-offset-2"
-                                                        href={href}
-                                                        target="_blank"
-                                                        rel="noreferrer"
+                                                <li key={`${index}-${href}`} className="min-w-0 max-w-full">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+                                                        render={<a href={href} target="_blank" rel="noreferrer" />}
                                                     >
                                                         {source.title || source.url}
-                                                    </a>
+                                                    </Badge>
                                                 </li>
                                             );
                                         })}

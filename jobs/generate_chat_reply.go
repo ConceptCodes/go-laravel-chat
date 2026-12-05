@@ -16,6 +16,7 @@ import (
 	"app/agent"
 	"app/services"
 	"app/services/chatstore"
+	"app/services/openrouter"
 )
 
 type GenerateChatReply struct {
@@ -37,6 +38,7 @@ func (j GenerateChatReply) Handle(ctx context.Context) error {
 	}
 
 	run, cancel := context.WithTimeout(ctx, 75*time.Second)
+	replyDeadline, _ := run.Deadline()
 	defer cancel()
 	go j.watchStop(run, cancel)
 
@@ -87,6 +89,14 @@ func (j GenerateChatReply) Handle(ctx context.Context) error {
 		return err
 	})
 	if err == nil {
+		if len(turn) > 0 && time.Until(replyDeadline) > services.FollowUpTimeout+time.Second {
+			answer := &turn[len(turn)-1]
+			if answer.Role == "assistant" && len(answer.ToolCalls) == 0 {
+				answer.FollowUps = services.FollowUps(
+					run, services.From(run).OpenRouter, openrouter.ModelID(reply.Model), reply.Prompt, answer.Content,
+				)
+			}
+		}
 		state.Messages = append(state.Messages, turn...)
 		err = chatstore.CompleteReply(run, j.ChatID, state)
 	}

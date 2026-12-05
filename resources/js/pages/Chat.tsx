@@ -113,6 +113,9 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
         requestError ||
         (reply?.status === 'failed' && !sendingPrompt ? 'Signal couldn’t complete the reply. Please try again.' : '');
     const turns: Turn[] = active?.turns ?? [];
+    const latestTurn = turns.at(-1);
+    const followUps =
+        !pending && !reply && !draft.trim() && latestTurn?.role === 'assistant' ? (latestTurn.followUps ?? []) : [];
     const displayedTurns: Turn[] = pending
         ? [...turns, { id: 'pending-user', role: 'user', text: replyPending ? reply.prompt : sendingPrompt }]
         : turns;
@@ -192,8 +195,8 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
         router.get(conversation ? `/chat/${conversation.id}` : '/chat');
     }
 
-    async function send() {
-        const text = draft.trim();
+    async function send(message: string) {
+        const text = message.trim();
         if (!text || pending || saving) return;
 
         setRequestError('');
@@ -220,7 +223,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                 );
             });
         } catch (err) {
-            setDraft(draft);
+            setDraft(message);
             setRequestError(err instanceof Error ? err.message : 'Could not send the message. Try again.');
             window.requestAnimationFrame(() => composer.current?.focus());
         } finally {
@@ -381,9 +384,32 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel, conversat
                         className="mx-auto max-w-2xl"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            void send();
+                            void send(draft);
                         }}
                     >
+                        {followUps.length > 0 && (
+                            <div
+                                role="group"
+                                aria-label="Suggested follow-up prompts"
+                                className="mb-2 flex gap-2 overflow-x-auto overscroll-x-contain p-1"
+                            >
+                                {followUps.map((prompt) => (
+                                    <Button
+                                        key={prompt}
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-auto min-h-8 max-w-full shrink-0 text-left whitespace-normal wrap-anywhere"
+                                        onClick={() => {
+                                            composer.current?.focus();
+                                            void send(prompt);
+                                        }}
+                                    >
+                                        {prompt}
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
                         <InputGroup className="rounded-2xl bg-card shadow-sm">
                             <InputGroupTextarea
                                 ref={composer}
