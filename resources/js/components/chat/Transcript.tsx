@@ -59,9 +59,7 @@ export function Transcript({ turns, pending }: { turns: Turn[]; pending: boolean
                                             </MessageAvatar>
                                         )}
                                         <MessageContent className="min-w-0">
-                                            <MessageHeader>
-                                                {user ? 'You' : `Signal · ${turn.model} · Demo`}
-                                            </MessageHeader>
+                                            <MessageHeader>{user ? 'You' : 'Signal · Demo'}</MessageHeader>
                                             <Bubble align={user ? 'end' : 'start'} variant={user ? 'tinted' : 'ghost'}>
                                                 <BubbleContent className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">
                                                     {turn.text}

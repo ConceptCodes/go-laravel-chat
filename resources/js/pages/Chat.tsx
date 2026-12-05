@@ -17,7 +17,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { Brand } from '@/components/chat/Brand';
-import { demoReply, examples, ideas, models, type Conversation, type Model, type Turn } from '@/components/chat/demo';
+import { demoReply, examples, ideas, type Conversation, type Turn } from '@/components/chat/demo';
 import { Transcript } from '@/components/chat/Transcript';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -56,6 +56,8 @@ import { useDarkMode } from '@/hooks/use-dark-mode';
 interface Props {
     email: string;
     enterToSend: boolean;
+    approvedModels: { id: string; name: string }[];
+    defaultModel: string;
 }
 
 const ideaIcons = [PencilLine, Compass, BookOpen];
@@ -72,14 +74,15 @@ export default function Chat(props: Props) {
     );
 }
 
-function Workspace({ email, enterToSend }: Props) {
+function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) {
     const { setOpenMobile } = useSidebar();
     const { dark, setDarkMode } = useDarkMode();
     const [conversations, setConversations] = useState(examples);
     const [activeId, setActiveId] = useState<string>();
     const [draft, setDraft] = useState('');
     const [commandsOpen, setCommandsOpen] = useState(false);
-    const [model, setModel] = useState<Model>('Balanced');
+    const [model, setModel] = useState(defaultModel);
+    const selectedModel = approvedModels.find((option) => option.id === model);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const settings = useForm({ enter_to_send: enterToSend });
     const [pendingIds, setPendingIds] = useState<string[]>([]);
@@ -134,8 +137,7 @@ function Workspace({ email, enterToSend }: Props) {
         const reply: Turn = {
             id: `turn-${++nextMockId.current}`,
             role: 'assistant',
-            text: demoReply(text, model),
-            model,
+            text: demoReply(text),
         };
         const title = text.replace(/\s+/g, ' ').slice(0, 52);
         setConversations((items) => {
@@ -327,24 +329,18 @@ function Workspace({ email, enterToSend }: Props) {
                                 <DropdownMenu>
                                     <DropdownMenuTrigger
                                         render={<Button variant="ghost" className="h-9" />}
-                                        aria-label={`Model: ${model}`}
+                                        aria-label={`Model: ${selectedModel?.name ?? model}`}
                                     >
-                                        {model} <ChevronDown data-icon="inline-end" />
+                                        {selectedModel?.name ?? model} <ChevronDown data-icon="inline-end" />
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="start" className="signal-theme">
                                         <DropdownMenuGroup>
-                                            <DropdownMenuLabel>Demo model</DropdownMenuLabel>
+                                            <DropdownMenuLabel>Model</DropdownMenuLabel>
                                         </DropdownMenuGroup>
-                                        <DropdownMenuRadioGroup
-                                            value={model}
-                                            onValueChange={(value) => {
-                                                const selection = models.find((option) => option === value);
-                                                if (selection) setModel(selection);
-                                            }}
-                                        >
-                                            {models.map((option) => (
-                                                <DropdownMenuRadioItem key={option} value={option}>
-                                                    {option}
+                                        <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
+                                            {approvedModels.map((option) => (
+                                                <DropdownMenuRadioItem key={option.id} value={option.id}>
+                                                    {option.name}
                                                 </DropdownMenuRadioItem>
                                             ))}
                                         </DropdownMenuRadioGroup>

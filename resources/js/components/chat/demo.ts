@@ -1,11 +1,7 @@
-export const models = ['Balanced', 'Quick', 'Deep dive'] as const;
-export type Model = (typeof models)[number];
-
 export interface Turn {
     id: string;
     role: 'user' | 'assistant';
     text: string;
-    model?: Model;
 }
 
 export interface Conversation {
@@ -40,20 +36,14 @@ export const examples: Conversation[] = [ideas[2], ideas[1], ideas[0]].map((idea
     title: ['Why sunsets turn red', 'Weekend project plan', 'Project meeting follow-up'][index],
     turns: [
         { id: `question-${index}`, role: 'user', text: idea.prompt },
-        { id: `answer-${index}`, role: 'assistant', text: idea.reply, model: 'Balanced' },
+        { id: `answer-${index}`, role: 'assistant', text: idea.reply },
     ],
 }));
 
-export function demoReply(text: string, model: Model) {
+export function demoReply(text: string) {
     const example = ideas.find((idea) => idea.prompt.toLowerCase() === text.toLowerCase());
-    if (example) return example.reply;
-
-    const replies: Record<Model, string> = {
-        Balanced:
-            'Start by defining what a useful outcome would look like. Then list the pieces you already have, the questions you still need to answer, and the smallest next step you can take.',
-        Quick: 'Pick one concrete outcome and write down the smallest action that would move you toward it.',
-        'Deep dive':
-            'A useful way to approach this is in three passes.\n\n1. Define the result in one sentence.\n2. List the assumptions you would need to test.\n3. Pick a small experiment that answers the biggest open question.',
-    };
-    return replies[model];
+    return (
+        example?.reply ??
+        'Start by defining what a useful outcome would look like. Then list the pieces you already have, the questions you still need to answer, and the smallest next step you can take.'
+    );
 }
