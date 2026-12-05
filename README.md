@@ -1,34 +1,58 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Signal
 
-## About Laravel
+Signal is a research chat application for comparing technical options, checking claims, and finding sources. This guide covers local setup, tests, and Railway deployment.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Research with Signal
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+Choose a model and follow its reply as it streams. When the model searches the web, Signal shows the search query and links to the results. You can stop a reply, edit or retry the prompt, and return to saved conversations from the sidebar.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Signal uses Laravel for Go, Inertia, and React. OpenRouter supplies model responses, Exa searches the web, and PostgreSQL stores conversations, sessions, and queued jobs. A background worker generates conversation titles.
 
-## Learning Laravel
+## Run Signal locally
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+Install Go 1.27 or later, Node.js 24.11 or later in the 24.x release line, and PostgreSQL. Create a local PostgreSQL database and obtain credentials for OpenRouter and Exa.
 
-## Code of Conduct
+1. From the repository root, install the frontend dependencies and copy the environment template.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+   ```sh
+   npm ci
+   cp .env.example .env
+   go run . key:generate
+   ```
 
-## Security Vulnerabilities
+2. In `.env`, set `DATABASE_URL` to your local PostgreSQL connection string. Set `OPENROUTER_API_KEY` for model replies and `EXA_API_KEY` for web search.
+3. Apply the migrations and create the local test account.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+   ```sh
+   go run . migrate
+   go run . db:seed
+   ```
+
+4. Start the web server, queue worker, and Vite development server.
+
+   ```sh
+   npm run dev
+   ```
+
+Open [Signal at localhost](http://localhost:8000) and sign in with `test@example.com` and the password `password`. Use the seeded account only for local development.
+
+## Run the checks
+
+With local PostgreSQL running, run the Go tests, check TypeScript, and build the production frontend. The PostgreSQL role in `DATABASE_URL` needs permission to create test databases.
+
+```sh
+go test ./...
+go vet ./...
+npm run types:check
+npm run build
+```
+
+GitHub Actions also runs a Chromium smoke test against a test model. It verifies that you can stop a streamed reply, retry the prompt, and reload the saved answer. [Application CI workflow](.github/workflows/application-ci.yml)
+
+## Deploy on Railway
+
+Deploy the web service and queue worker from the same Dockerfile, with PostgreSQL as a separate service. The deployment guide covers environment variables, database migrations, health checks, and how to make Railway wait for GitHub Actions. [Railway deployment guide](infra/README.md)
 
 ## License
 
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+See the [MIT license](LICENSE.md).
