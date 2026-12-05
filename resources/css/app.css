@@ -205,3 +205,53 @@
         --sidebar-accent: #2b3657;
     }
 }
+
+@layer components {
+    .assistant-markdown {
+        & > :not(:last-child) {
+            @apply mb-4;
+        }
+        & :is(h1, h2, h3, h4, h5, h6) {
+            @apply font-semibold text-foreground;
+        }
+        & :is(h1, h2) {
+            @apply text-lg;
+        }
+        & :is(ul, ol) {
+            @apply pl-6;
+        }
+        & ul {
+            @apply list-disc;
+        }
+        & ol {
+            @apply list-decimal;
+        }
+        & li > :is(ul, ol) {
+            @apply mt-1;
+        }
+        & a {
+            @apply text-primary underline underline-offset-2;
+        }
+        & blockquote {
+            @apply border-l-2 pl-4 text-muted-foreground;
+        }
+        & code {
+            @apply rounded bg-muted px-1 py-0.5 font-mono text-xs;
+        }
+        & pre {
+            @apply overflow-x-auto rounded-lg border bg-muted p-3;
+        }
+        & pre code {
+            @apply bg-transparent p-0;
+        }
+        & table {
+            @apply w-max min-w-full border-collapse text-left;
+        }
+        & :is(th, td) {
+            @apply border px-3 py-1.5;
+        }
+        & th {
+            @apply bg-muted font-semibold;
+        }
+    }
+}

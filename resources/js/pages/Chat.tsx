@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     ArrowRight,
     ArrowUp,
@@ -12,12 +12,12 @@ import {
     PencilLine,
     Plus,
     Settings,
-    Square,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Brand } from '@/components/chat/Brand';
-import { demoReply, examples, ideas, type Conversation, type Turn } from '@/components/chat/demo';
+import { ideas, type ActiveConversation, type Conversation, type Turn } from '@/components/chat/conversations';
+import { streamChat } from '@/components/chat/stream';
 import { Transcript } from '@/components/chat/Transcript';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -58,6 +58,8 @@ interface Props {
     enterToSend: boolean;
     approvedModels: { id: string; name: string }[];
     defaultModel: string;
+    conversations: Conversation[];
+    active: ActiveConversation | null;
 }
 
 const ideaIcons = [PencilLine, Compass, BookOpen];
@@ -74,30 +76,49 @@ export default function Chat(props: Props) {
     );
 }
 
-function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) {
+function Workspace({ email, enterToSend, approvedModels, defaultModel, conversations, active }: Props) {
     const { setOpenMobile } = useSidebar();
     const { dark, setDarkMode } = useDarkMode();
-    const [conversations, setConversations] = useState(examples);
-    const [activeId, setActiveId] = useState<string>();
     const [draft, setDraft] = useState('');
+    const [pending, setPending] = useState(false);
+    const [partial, setPartial] = useState('');
+    const [searching, setSearching] = useState(false);
+    const request = useRef<AbortController | null>(null);
+    const [requestError, setRequestError] = useState('');
     const [commandsOpen, setCommandsOpen] = useState(false);
     const [model, setModel] = useState(defaultModel);
     const selectedModel = approvedModels.find((option) => option.id === model);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const settings = useForm({ enter_to_send: enterToSend });
-    const [pendingIds, setPendingIds] = useState<string[]>([]);
-    const timers = useRef(new Map<string, number>());
     const composer = useRef<HTMLTextAreaElement>(null);
-    const nextMockId = useRef(0);
     const logout = useForm({});
 
-    const active = conversations.find((conversation) => conversation.id === activeId);
-    const pending = activeId !== undefined && pendingIds.includes(activeId);
+    const activeId = active?.id;
+    const title = conversations.find((conversation) => conversation.id === activeId)?.title;
+    const titlesPending = conversations.some((conversation) => conversation.titlePending);
+    const error = requestError;
+    const turns: Turn[] = active?.turns ?? [];
+    const displayedTurns: Turn[] = pending
+        ? [...turns, { id: 'pending-user', role: 'user', text: draft.trim() }]
+        : turns;
+    if (pending && partial) {
+        displayedTurns.push({ id: 'pending-assistant', role: 'assistant', text: partial });
+    }
+
+    useEffect(() => () => request.current?.abort(), []);
 
     useEffect(() => {
-        const responseTimers = timers.current;
-        return () => responseTimers.forEach((timer) => window.clearTimeout(timer));
-    }, []);
+        if (!titlesPending || pending) return;
+
+        let checks = 0;
+        const interval = window.setInterval(() => {
+            if (document.visibilityState !== 'visible') return;
+            router.reload({ only: ['conversations'] });
+            if (++checks === 40) window.clearInterval(interval);
+        }, 3000);
+
+        return () => window.clearInterval(interval);
+    }, [titlesPending, pending, activeId]);
 
     useEffect(() => {
         function handleShortcut(event: KeyboardEvent) {
@@ -118,63 +139,72 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
     }, []);
 
     function openConversation(conversation?: Conversation) {
-        setActiveId(conversation?.id);
-        setDraft('');
+        if (pending) return;
         setOpenMobile(false);
+        if (conversation?.id === activeId) {
+            setDraft('');
+            setRequestError('');
+            return;
+        }
+        router.get(conversation ? `/chat/${conversation.id}` : '/chat');
     }
 
-    function finishReply(id: string) {
-        timers.current.delete(id);
-        setPendingIds((ids) => ids.filter((pendingId) => pendingId !== id));
-    }
-
-    function send() {
+    async function send() {
         const text = draft.trim();
-        if (!text || (activeId && timers.current.has(activeId))) return;
+        if (!text || request.current) return;
 
-        const id = activeId ?? `chat-${++nextMockId.current}`;
-        const turn: Turn = { id: `turn-${++nextMockId.current}`, role: 'user', text };
-        const reply: Turn = {
-            id: `turn-${++nextMockId.current}`,
-            role: 'assistant',
-            text: demoReply(text),
-        };
-        const title = text.replace(/\s+/g, ' ').slice(0, 52);
-        setConversations((items) => {
-            const existing = items.find((item) => item.id === id);
-            const conversation = existing
-                ? { ...existing, turns: [...existing.turns, turn] }
-                : { id, title, turns: [turn] };
-            return [conversation, ...items.filter((item) => item.id !== id)];
-        });
-        setActiveId(id);
-        setDraft('');
-        setPendingIds((ids) => [...ids, id]);
-
-        timers.current.set(
-            id,
-            window.setTimeout(() => {
-                setConversations((items) =>
-                    items.map((item) => (item.id === id ? { ...item, turns: [...item.turns, reply] } : item)),
+        const controller = new AbortController();
+        request.current = controller;
+        setRequestError('');
+        setPartial('');
+        setSearching(false);
+        setPending(true);
+        try {
+            const id = await streamChat(
+                { message: text, model, chat_id: activeId ?? 0, version: active?.version ?? 0 },
+                controller.signal,
+                (event) => {
+                    if (event.type === 'tool') {
+                        setPartial('');
+                        setSearching(true);
+                    } else if (event.type === 'text') {
+                        setSearching(false);
+                        setPartial((current) => current + event.text);
+                    }
+                },
+            );
+            await new Promise<void>((resolve) => {
+                router.get(
+                    `/chat/${id}`,
+                    {},
+                    {
+                        preserveState: true,
+                        preserveScroll: true,
+                        replace: activeId === id,
+                        onSuccess: () => setDraft(''),
+                        onFinish: () => resolve(),
+                    },
                 );
-                finishReply(id);
-            }, 750),
-        );
-    }
-
-    function stop() {
-        if (!activeId) return;
-        window.clearTimeout(timers.current.get(activeId));
-        finishReply(activeId);
+            });
+        } catch (err) {
+            if (!controller.signal.aborted) {
+                setRequestError(err instanceof Error ? err.message : 'Could not send the message. Try again.');
+                window.requestAnimationFrame(() => composer.current?.focus());
+            }
+        } finally {
+            request.current = null;
+            setPending(false);
+            setPartial('');
+        }
     }
 
     return (
         <>
-            <Head title={active ? `${active.title} | Signal` : 'Signal | Chat'} />
+            <Head title={title ? `${title} | Signal` : 'Signal | Chat'} />
             <Sidebar className="signal-theme" collapsible="offcanvas">
                 <SidebarHeader className="gap-5 p-4">
                     <Brand />
-                    <Button className="h-10 w-full justify-start" onClick={() => openConversation()}>
+                    <Button className="h-10 w-full justify-start" onClick={() => openConversation()} disabled={pending}>
                         <Plus data-icon="inline-start" /> New conversation
                     </Button>
                 </SidebarHeader>
@@ -185,6 +215,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                             {conversations.map((conversation) => (
                                 <SidebarMenuItem key={conversation.id}>
                                     <SidebarMenuButton
+                                        disabled={pending}
                                         isActive={conversation.id === activeId}
                                         aria-current={conversation.id === activeId ? 'true' : undefined}
                                         className="h-10"
@@ -214,6 +245,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                             <DropdownMenuGroup>
                                 <DropdownMenuLabel>Account</DropdownMenuLabel>
                                 <DropdownMenuItem
+                                    disabled={pending}
                                     onClick={() => {
                                         setOpenMobile(false);
                                         settings.setData('enter_to_send', enterToSend);
@@ -227,7 +259,10 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                                     <Moon /> Dark mode
                                 </DropdownMenuCheckboxItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem disabled={logout.processing} onClick={() => logout.post('/logout')}>
+                                <DropdownMenuItem
+                                    disabled={logout.processing || pending}
+                                    onClick={() => logout.post('/logout')}
+                                >
                                     <LogOut /> {logout.processing ? 'Signing out…' : 'Sign out'}
                                 </DropdownMenuItem>
                             </DropdownMenuGroup>
@@ -238,18 +273,19 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
             <SidebarInset className="h-dvh min-w-0 bg-background">
                 <header className="flex min-h-15 shrink-0 items-center gap-3 border-b px-4 sm:px-7">
                     <SidebarTrigger className="size-9" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                        {active?.title ?? 'New conversation'}
-                    </span>
-                    <span className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground">
-                        Demo mode
-                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{title ?? 'New conversation'}</span>
                 </header>
 
-                {active ? (
+                {active || pending ? (
                     <>
-                        <h1 className="sr-only">{active.title}</h1>
-                        <Transcript key={active.id} turns={active.turns} pending={pending} />
+                        <h1 className="sr-only">{title ?? 'New conversation'}</h1>
+                        <Transcript
+                            key={activeId ?? 'new'}
+                            turns={displayedTurns}
+                            pending={pending && !partial}
+                            searching={searching}
+                            streaming={pending}
+                        />
                     </>
                 ) : (
                     <section className="flex min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
@@ -259,10 +295,10 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                             </span>
                             <div>
                                 <h1 className="font-serif text-[clamp(2.75rem,6vw,5rem)] leading-[0.98] tracking-tight">
-                                    Follow a thought.
+                                    Research a decision.
                                 </h1>
                                 <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground sm:text-base">
-                                    Start with a question, an idea, or something you need to untangle.
+                                    Compare options, check a claim, or start with a technical question.
                                 </p>
                             </div>
                             <ul className="grid gap-2 sm:grid-cols-3">
@@ -300,7 +336,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                         className="mx-auto max-w-2xl"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            send();
+                            void send();
                         }}
                     >
                         <InputGroup className="rounded-2xl bg-card shadow-sm">
@@ -311,7 +347,13 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                                 value={draft}
                                 maxLength={4000}
                                 className="max-h-32 min-h-14 overflow-y-auto px-4 pt-3 text-base"
-                                onChange={(event) => setDraft(event.target.value)}
+                                readOnly={pending}
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={error ? 'chat-message-error' : undefined}
+                                onChange={(event) => {
+                                    setDraft(event.target.value);
+                                    setRequestError('');
+                                }}
                                 onKeyDown={(event) => {
                                     if (
                                         event.key !== 'Enter' ||
@@ -328,7 +370,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                             <InputGroupAddon align="block-end" className="justify-between px-3 pb-3">
                                 <DropdownMenu>
                                     <DropdownMenuTrigger
-                                        render={<Button variant="ghost" className="h-9" />}
+                                        render={<Button variant="ghost" className="h-9" disabled={pending} />}
                                         aria-label={`Model: ${selectedModel?.name ?? model}`}
                                     >
                                         {selectedModel?.name ?? model} <ChevronDown data-icon="inline-end" />
@@ -346,33 +388,24 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                                         </DropdownMenuRadioGroup>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
-                                {pending ? (
-                                    <InputGroupButton
-                                        type="button"
-                                        variant="outline"
-                                        size="icon-sm"
-                                        className="size-10"
-                                        aria-label="Stop demo reply"
-                                        onClick={stop}
-                                    >
-                                        <Square />
-                                    </InputGroupButton>
-                                ) : (
-                                    <InputGroupButton
-                                        type="submit"
-                                        variant="default"
-                                        size="icon-sm"
-                                        className="size-10"
-                                        aria-label="Send message"
-                                        disabled={!draft.trim()}
-                                    >
-                                        <ArrowUp />
-                                    </InputGroupButton>
-                                )}
+                                <InputGroupButton
+                                    type="submit"
+                                    variant="default"
+                                    size="icon-sm"
+                                    className="size-10"
+                                    aria-label="Send message"
+                                    disabled={!draft.trim() || pending}
+                                >
+                                    <ArrowUp />
+                                </InputGroupButton>
                             </InputGroupAddon>
                         </InputGroup>
-                        <p className="mt-2 text-center text-xs text-muted-foreground">
-                            Replies are simulated. Chats reset when you reload.
+                        <p
+                            id="chat-message-error"
+                            aria-live="polite"
+                            className={error ? 'mt-2 text-sm text-destructive' : 'sr-only'}
+                        >
+                            {error}
                         </p>
                     </form>
                 </div>
@@ -404,7 +437,7 @@ function Workspace({ email, enterToSend, approvedModels, defaultModel }: Props) 
                                 {conversations.map((conversation) => (
                                     <CommandItem
                                         key={conversation.id}
-                                        value={conversation.id}
+                                        value={String(conversation.id)}
                                         keywords={[conversation.title]}
                                         onSelect={() => {
                                             openConversation(conversation);

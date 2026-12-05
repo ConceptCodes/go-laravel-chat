@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"app/agent"
 )
 
 type transportFunc func(*http.Request) (*http.Response, error)
@@ -30,7 +32,7 @@ func TestCompleteSendsApprovedModelAndDecodesAssistantMessage(t *testing.T) {
 			t.Fatal(err)
 		}
 		if body.Model != Gemini35FlashLite || body.MaxCompletionTokens != maxCompletionTokens ||
-			len(body.Messages) != 1 || body.Messages[0] != (Message{Role: "user", Content: "Hello"}) {
+			len(body.Messages) != 1 || body.Messages[0].Role != "user" || body.Messages[0].Content != "Hello" {
 			t.Fatalf("unexpected request body: %+v", body)
 		}
 
@@ -49,7 +51,7 @@ func TestCompleteSendsApprovedModelAndDecodesAssistantMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if reply.ID != "completion-1" || reply.Model != string(Gemini35FlashLite) ||
-		reply.Message != (Message{Role: "assistant", Content: "Hi!"}) || reply.FinishReason != "stop" {
+		reply.Message.Role != "assistant" || reply.Message.Content != "Hi!" || reply.FinishReason != "stop" {
 		t.Fatalf("unexpected completion: %+v", reply)
 	}
 }
@@ -79,5 +81,44 @@ func TestCompleteDoesNotExposeProviderErrorBody(t *testing.T) {
 	_, err := client.Complete(context.Background(), DefaultModel, []Message{{Role: "user", Content: "Hello"}})
 	if err == nil || err.Error() != "openrouter: completion request returned HTTP 429" {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestInvokeAcceptsToolOnlyReplyAndSendsToolResult(t *testing.T) {
+	client := New("test-key")
+	client.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		var body completionRequest
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.Tools) != 1 || body.Tools[0].Function.Name != "web_search" {
+			t.Fatalf("expected web_search definition, got %+v", body.Tools)
+		}
+
+		reply := `{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"Postgres\"}"}}]},"finish_reason":"tool_calls"}]}`
+		if len(body.Messages) == 3 {
+			last := body.Messages[2]
+			if last.ToolCallID != "call-1" || last.Role != "tool" || last.Content != "One result" {
+				t.Fatalf("unexpected tool result: %+v", last)
+			}
+			reply = `{"choices":[{"message":{"role":"assistant","content":"Found one result."},"finish_reason":"stop"}]}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(reply))}, nil
+	})
+
+	ctx := context.Background()
+	request := agent.ModelRequest{
+		Model:    string(DefaultModel),
+		Messages: []agent.Message{{Role: "user", Content: "Research Postgres."}},
+		Tools:    []agent.Definition{{Name: "web_search", Parameters: json.RawMessage(`{"type":"object"}`)}},
+	}
+	toolReply, err := client.Invoke(ctx, request)
+	if err != nil || len(toolReply.ToolCalls) != 1 || toolReply.ToolCalls[0].ID != "call-1" {
+		t.Fatalf("expected tool-only reply, got %+v, %v", toolReply, err)
+	}
+	request.Messages = append(request.Messages, toolReply, agent.Message{Role: "tool", Content: "One result", ToolCallID: "call-1"})
+	reply, err := client.Invoke(ctx, request)
+	if err != nil || reply.Content != "Found one result." {
+		t.Fatalf("unexpected final reply: %+v, %v", reply, err)
 	}
 }

@@ -13,7 +13,9 @@ import {
     MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
 
-import type { Turn } from './demo';
+import { AssistantMarkdown } from './AssistantMarkdown';
+import type { Turn } from './conversations';
+import { ResearchTrace } from './ResearchTrace';
 
 function CopyReply({ text }: { text: string }) {
     const [status, setStatus] = useState('');
@@ -36,7 +38,17 @@ function CopyReply({ text }: { text: string }) {
     );
 }
 
-export function Transcript({ turns, pending }: { turns: Turn[]; pending: boolean }) {
+export function Transcript({
+    turns,
+    pending,
+    searching,
+    streaming,
+}: {
+    turns: Turn[];
+    pending: boolean;
+    searching: boolean;
+    streaming: boolean;
+}) {
     return (
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
             <MessageScroller className="min-h-0 flex-1">
@@ -44,12 +56,13 @@ export function Transcript({ turns, pending }: { turns: Turn[]; pending: boolean
                     <MessageScrollerContent
                         className="mx-auto max-w-3xl gap-7 px-4 py-7 sm:px-8"
                         role="log"
+                        aria-live={streaming ? 'off' : 'polite'}
                         aria-label="Conversation"
                     >
                         {turns.map((turn) => {
                             const user = turn.role === 'user';
                             return (
-                                <MessageScrollerItem key={turn.id} messageId={turn.id}>
+                                <MessageScrollerItem key={turn.id} messageId={String(turn.id)}>
                                     <Message align={user ? 'end' : 'start'}>
                                         {!user && (
                                             <MessageAvatar>
@@ -59,13 +72,18 @@ export function Transcript({ turns, pending }: { turns: Turn[]; pending: boolean
                                             </MessageAvatar>
                                         )}
                                         <MessageContent className="min-w-0">
-                                            <MessageHeader>{user ? 'You' : 'Signal · Demo'}</MessageHeader>
-                                            <Bubble align={user ? 'end' : 'start'} variant={user ? 'tinted' : 'ghost'}>
-                                                <BubbleContent className="text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                                                    {turn.text}
-                                                </BubbleContent>
-                                            </Bubble>
-                                            {!user && <CopyReply text={turn.text} />}
+                                            <MessageHeader>{user ? 'You' : 'Signal'}</MessageHeader>
+                                            {turn.trace?.length ? <ResearchTrace steps={turn.trace} /> : null}
+                                            {user ? (
+                                                <Bubble align="end" variant="tinted">
+                                                    <BubbleContent className="text-sm leading-7 whitespace-pre-wrap">
+                                                        {turn.text}
+                                                    </BubbleContent>
+                                                </Bubble>
+                                            ) : (
+                                                <AssistantMarkdown text={turn.text} />
+                                            )}
+                                            {!user && turn.id !== 'pending-assistant' && <CopyReply text={turn.text} />}
                                         </MessageContent>
                                     </Message>
                                 </MessageScrollerItem>
@@ -74,7 +92,7 @@ export function Transcript({ turns, pending }: { turns: Turn[]; pending: boolean
                         {pending && (
                             <MessageScrollerItem messageId="pending">
                                 <p className="pl-11 text-sm text-muted-foreground" role="status">
-                                    Preparing demo reply…
+                                    {searching ? 'Searching the web…' : 'Preparing reply…'}
                                 </p>
                             </MessageScrollerItem>
                         )}

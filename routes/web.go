@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/chat"
+	"app/handlers/chatmessages"
 	"app/handlers/chatsettings"
 	"app/handlers/sessions"
 	"app/handlers/welcome"
@@ -26,6 +27,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/chat", chat.Show).Name("dashboard")
+		route.Get("/chat/{chat}", chat.Show).Name("chat.show")
+		route.Post("/chat/messages", chatmessages.Store).
+			Middleware(middleware.ThrottlePerMinute(10).WithBucket("chat.messages"))
 		route.Put("/chat/settings", chatsettings.Update)
 		route.Post("/logout", sessions.Destroy)
 	})

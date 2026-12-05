@@ -33,5 +33,5 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("dashboard")
+	return web.Back()
 }
